@@ -1,0 +1,39 @@
+{
+  "name": "sathi-bhai-fund",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "vapid-keys": "web-push generate-vapid-keys"
+  },
+  "dependencies": {
+    "@fontsource/mukta": "^5.3.1",
+    "@supabase/supabase-js": "^2.120.0",
+    "leaflet": "^1.9.4",
+    "nepali-date-converter": "^3.4.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-leaflet": "^4.2.1",
+    "react-router-dom": "^6.30.6",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/leaflet": "^1.9.23",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@types/web-push": "^3.6.4",
+    "@vercel/node": "^40.0.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^3.2.7",
+    "workbox-core": "^7.4.1",
+    "workbox-precaching": "^7.4.1"
+  },
+  "private": true,
+  "type": "module"
+}

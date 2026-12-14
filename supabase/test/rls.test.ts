@@ -1,0 +1,186 @@
+// Runs schema.sql in an in-memory Postgres (PGlite) and checks the
+// permission rules: who can see and change what.
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+const dir = resolve(__dirname, '..')
+const db = new PGlite()
+
+const ids = {
+  chair: '00000000-0000-0000-0000-000000000001',
+  treas: '00000000-0000-0000-0000-000000000002',
+  sec: '00000000-0000-0000-0000-000000000003',
+  ram: '00000000-0000-0000-0000-000000000004',
+  sita: '00000000-0000-0000-0000-000000000005',
+  newbie: '00000000-0000-0000-0000-000000000006',
+}
+
+async function as<T = any>(uid: string | null, sql: string, params: any[] = []) {
+  await db.exec('reset role')
+  await db.query(`select set_config('test.uid', $1, false)`, [uid ?? ''])
+  await db.exec('set role authenticated')
+  try {
+    return (await db.query<T>(sql, params)).rows
+  } finally {
+    await db.exec('reset role')
+  }
+}
+const admin = async (sql: string, params: any[] = []) => {
+  await db.exec('reset role')
+  await db.query(`select set_config('test.uid', '', false)`)
+  return (await db.query<any>(sql, params)).rows
+}
+
+beforeAll(async () => {
+  await db.exec(readFileSync(resolve(dir, 'test/stubs.sql'), 'utf8'))
+  const schema = readFileSync(resolve(dir, 'schema.sql'), 'utf8').replace(/create extension[^;]*;/, '')
+  await db.exec(schema)
+  await db.exec(`grant select, insert, update, delete on all tables in schema public to authenticated;
+                 grant select, insert, update, delete on all tables in schema storage to authenticated;
+                 grant execute on all functions in schema public to authenticated;`)
+  for (const [k, id] of Object.entries(ids)) {
+    await admin(`insert into auth.users (id, email) values ($1, $2)`, [id, `${k}@x.np`])
+  }
+  await admin(`update profiles set active = true where id <> $1`, [ids.newbie])
+  await admin(`update profiles set role = 'treasurer' where id = $1`, [ids.treas])
+  await admin(`update profiles set role = 'secretary' where id = $1`, [ids.sec])
+})
+
+describe('sign-up', () => {
+  it('first person becomes active chairman, later sign-ups wait for approval', async () => {
+    const rows = await admin(`select id, role, active from profiles order by id`)
+    expect(rows[0]).toMatchObject({ role: 'chairman', active: true })
+    expect(rows.find((r: any) => r.id === ids.newbie)).toMatchObject({ role: 'member', active: false })
+  })
+  it('an inactive account sees only itself and no totals', async () => {
+    expect((await as(ids.newbie, 'select id from profiles')).length).toBe(1)
+    expect((await as(ids.newbie, 'select fund_summary() as s'))[0].s).toBeNull()
+  })
+  it('a member cannot promote themselves', async () => {
+    await expect(as(ids.ram, `update profiles set role = 'chairman' where id = $1`, [ids.ram])).rejects.toThrow()
+  })
+  it('the chairman can activate and assign roles', async () => {
+    await as(ids.chair, `update profiles set active = true where id = $1`, [ids.newbie])
+    expect((await admin(`select active from profiles where id = $1`, [ids.newbie]))[0].active).toBe(true)
+  })
+  it('the last chairman cannot step down', async () => {
+    await expect(as(ids.chair, `update profiles set role = 'member' where id = $1`, [ids.chair])).rejects.toThrow(/chairman first/)
+  })
+})
+
+describe('private documents', () => {
+  it('only the member and the chairman see citizenship details', async () => {
+    await as(ids.ram, `update member_private set citizenship_no = '12-34' where member_id = $1`, [ids.ram])
+    expect(await as(ids.ram, `select citizenship_no from member_private where member_id = $1`, [ids.ram])).toHaveLength(1)
+    expect(await as(ids.chair, `select citizenship_no from member_private where member_id = $1`, [ids.ram])).toHaveLength(1)
+    expect(await as(ids.treas, `select citizenship_no from member_private where member_id = $1`, [ids.ram])).toHaveLength(0)
+    expect(await as(ids.sec, `select citizenship_no from member_private where member_id = $1`, [ids.ram])).toHaveLength(0)
+    expect(await as(ids.sita, `select citizenship_no from member_private where member_id = $1`, [ids.ram])).toHaveLength(0)
+  })
+  it('scans in storage follow the same rule', async () => {
+    await admin(`insert into storage.objects (bucket_id, name) values ('private-docs', $1)`, [`${ids.ram}/citizenship-front.jpg`])
+    const q = `select name from storage.objects where bucket_id = 'private-docs'`
+    expect(await as(ids.ram, q)).toHaveLength(1)
+    expect(await as(ids.chair, q)).toHaveLength(1)
+    expect(await as(ids.treas, q)).toHaveLength(0)
+    expect(await as(ids.sita, q)).toHaveLength(0)
+  })
+})
+
+describe('contributions', () => {
+  it('only treasurer or chairman can record payments', async () => {
+    await expect(as(ids.ram, `insert into contributions (member_id, kind, amount) values ($1, 'share', 10000)`, [ids.ram])).rejects.toThrow()
+    await as(ids.treas, `insert into contributions (member_id, kind, amount) values ($1, 'share', 10000)`, [ids.ram])
+    await as(ids.treas, `insert into contributions (member_id, kind, bs_year, bs_month, amount, late_fee) values ($1, 'monthly', 2083, 8, 2000, 150)`, [ids.sita])
+  })
+  it('members see only their own payments but everyone sees totals', async () => {
+    expect(await as(ids.ram, `select * from contributions`)).toHaveLength(1)
+    expect(await as(ids.sec, `select * from contributions`)).toHaveLength(2)
+    const s = (await as(ids.sita, `select fund_summary() as s`))[0].s
+    expect(Number(s.shares)).toBe(10000)
+    expect(Number(s.late_fees)).toBe(150)
+  })
+  it('a month cannot be paid twice', async () => {
+    await expect(as(ids.treas, `insert into contributions (member_id, kind, bs_year, bs_month, amount) values ($1, 'monthly', 2083, 8, 2000)`, [ids.sita])).rejects.toThrow()
+  })
+})
+
+describe('loans', () => {
+  let loanId = ''
+  it('checks the amount range and guarantor', async () => {
+    await expect(as(ids.ram, `insert into loans (member_id, amount, guarantor_id) values ($1, 5000, $2)`, [ids.ram, ids.sita])).rejects.toThrow(/between/)
+    await expect(as(ids.ram, `insert into loans (member_id, amount, guarantor_id) values ($1, 50000, $1)`, [ids.ram])).rejects.toThrow(/guarantor/)
+  })
+  it('copies rates from settings', async () => {
+    const r = await as(ids.ram, `insert into loans (member_id, amount, guarantor_id, interest_pct_per_month, penalty_pct_per_month, term_months)
+                                 values ($1, 50000, $2, 1, 0, 12) returning *`, [ids.ram, ids.sita])
+    loanId = r[0].id
+    expect(Number(r[0].interest_pct_per_month)).toBe(9)
+    expect(r[0].term_months).toBe(3)
+  })
+  it('allows only one open loan per member', async () => {
+    await expect(as(ids.ram, `insert into loans (member_id, amount, guarantor_id, interest_pct_per_month, penalty_pct_per_month, term_months) values ($1, 20000, $2, 9, 3, 3)`, [ids.ram, ids.sita])).rejects.toThrow(/current loan/)
+  })
+  it('the guarantor can see it, other members cannot', async () => {
+    expect(await as(ids.sita, `select id from loans`)).toHaveLength(1)
+    expect(await as(ids.newbie, `select id from loans`)).toHaveLength(0)
+  })
+  it('chairman cannot approve before the treasurer', async () => {
+    await expect(as(ids.chair, `update loans set status = 'approved' where id = $1`, [loanId])).rejects.toThrow(/not allowed/)
+  })
+  it('borrower cannot approve their own loan', async () => {
+    await expect(as(ids.ram, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])).rejects.toThrow()
+  })
+  it('treasurer OK, then chairman approves', async () => {
+    await as(ids.treas, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])
+    await expect(as(ids.treas, `update loans set status = 'approved' where id = $1`, [loanId])).rejects.toThrow()
+    await as(ids.chair, `update loans set status = 'approved' where id = $1`, [loanId])
+  })
+  it('money cannot go out without cheque and 2 witnesses', async () => {
+    await expect(as(ids.treas, `update loans set status = 'disbursed' where id = $1`, [loanId])).rejects.toThrow(/cheque/)
+    await expect(as(ids.treas, `update loans set status = 'disbursed', cheque_bank = 'NIC Asia', cheque_no = '123',
+      witnesses = '[{"name":"A"}]' where id = $1`, [loanId])).rejects.toThrow(/witnesses/)
+    const r = await as(ids.treas, `update loans set status = 'disbursed', cheque_bank = 'NIC Asia', cheque_no = '123',
+      witnesses = '[{"name":"A"},{"name":"B"}]', disbursed_on = '2026-12-01' where id = $1 returning due_on`, [loanId])
+    expect(new Date(r[0].due_on).toISOString().slice(0, 10)).toBe('2027-03-01')
+  })
+  it('summary shows money lent', async () => {
+    const s = (await as(ids.ram, `select fund_summary() as s`))[0].s
+    expect(Number(s.lent_total)).toBe(50000)
+    expect(Number(s.active_loans)).toBe(1)
+  })
+})
+
+describe('meetings', () => {
+  let mId = ''
+  it('members cannot create meetings', async () => {
+    await expect(as(ids.ram, `insert into meetings (title, starts_at, location_text) values ('x', now(), 'y')`)).rejects.toThrow()
+  })
+  it('secretary proposes, cannot approve; chairman approves', async () => {
+    const r = await as(ids.sec, `insert into meetings (title, starts_at, location_text, status) values ('Monthly', now() + interval '5 days', 'Birtamod', 'approved') returning id, status`)
+    mId = r[0].id
+    expect(r[0].status).toBe('proposed')
+    await expect(as(ids.sec, `update meetings set status = 'approved' where id = $1`, [mId])).rejects.toThrow()
+    await as(ids.chair, `update meetings set status = 'approved' where id = $1`, [mId])
+  })
+  it('moving an approved meeting sends it back for approval', async () => {
+    const r = await as(ids.sec, `update meetings set location_text = 'Damak' where id = $1 returning status`, [mId])
+    expect(r[0].status).toBe('proposed')
+  })
+  it('minutes need chairman approval and then lock', async () => {
+    await as(ids.sec, `update meetings set minutes = 'decided X', minutes_status = 'submitted' where id = $1`, [mId])
+    await expect(as(ids.sec, `update meetings set minutes_status = 'approved' where id = $1`, [mId])).rejects.toThrow()
+    await as(ids.chair, `update meetings set minutes_status = 'approved' where id = $1`, [mId])
+    await expect(as(ids.sec, `update meetings set minutes = 'changed' where id = $1`, [mId])).rejects.toThrow(/cannot be changed/)
+  })
+  it('absence streaks are visible to officers only', async () => {
+    await admin(`update meetings set status = 'held' where id = $1`, [mId])
+    await as(ids.sec, `insert into attendance values ($1, $2, 'present')`, [mId, ids.ram])
+    const rows = await as(ids.sec, `select * from absence_streaks()`)
+    expect(rows.find((r: any) => r.member_id === ids.ram).streak).toBe(0)
+    expect(rows.find((r: any) => r.member_id === ids.sita).streak).toBe(1)
+    expect(await as(ids.ram, `select * from absence_streaks()`)).toHaveLength(0)
+  })
+})
