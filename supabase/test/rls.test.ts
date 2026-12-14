@@ -37,9 +37,8 @@ beforeAll(async () => {
   await db.exec(readFileSync(resolve(dir, 'test/stubs.sql'), 'utf8'))
   const schema = readFileSync(resolve(dir, 'schema.sql'), 'utf8').replace(/create extension[^;]*;/, '')
   await db.exec(schema)
-  await db.exec(`grant select, insert, update, delete on all tables in schema public to authenticated;
-                 grant select, insert, update, delete on all tables in schema storage to authenticated;
-                 grant execute on all functions in schema public to authenticated;`)
+  // schema.sql grants the public tables itself; storage is granted by Supabase.
+  await db.exec(`grant select, insert, update, delete on all tables in schema storage to authenticated;`)
   for (const [k, id] of Object.entries(ids)) {
     await admin(`insert into auth.users (id, email) values ($1, $2)`, [id, `${k}@x.np`])
   }

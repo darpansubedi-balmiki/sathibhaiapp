@@ -10,4 +10,6 @@ alter table storage.objects enable row level security;  -- as in Supabase
 create or replace function storage.foldername(name text) returns text[] language sql immutable as $$
   select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 create role authenticated;
+create role service_role;
+create role anon;
 grant usage on schema public, auth, storage to authenticated;

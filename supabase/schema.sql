@@ -658,3 +658,17 @@ create policy docs_update on storage.objects for update
 drop policy if exists docs_delete on storage.objects;
 create policy docs_delete on storage.objects for delete
   using (bucket_id in ('private-docs', 'photos') and ((storage.foldername(name))[1] = auth.uid()::text or is_chairman()));
+
+-- =====================================================================
+-- Table privileges. Newer Supabase projects no longer grant these
+-- automatically. Every table above has row level security turned on, so
+-- these grants only let the policies decide; they do not open any data.
+-- The anon (signed-out) role gets nothing.
+-- =====================================================================
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on all functions in schema public to authenticated, service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated, service_role;
+alter default privileges in schema public grant usage, select on sequences to authenticated, service_role;
+alter default privileges in schema public grant execute on functions to authenticated, service_role;
