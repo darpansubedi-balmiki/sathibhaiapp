@@ -284,12 +284,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- New sign-up -> profile row (inactive until the chairman activates it).
--- The very first person to sign up becomes chairman automatically.
+-- If the fund has no active chairman yet (a fresh install), the person who
+-- signs up becomes chairman automatically. Everyone after that waits for approval.
 create or replace function handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare first_user boolean;
 begin
-  select not exists (select 1 from profiles) into first_user;
+  select not exists (select 1 from profiles where role = 'chairman' and active) into first_user;
   insert into profiles (id, email, full_name, role, active, joined_on)
   values (
     new.id, new.email,
