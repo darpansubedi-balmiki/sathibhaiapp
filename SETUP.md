@@ -14,10 +14,12 @@ Setup takes about 30 minutes and is done once, by one person.
 4. **Authentication → Sign In / Providers → Email**: keep Email on, and turn **Confirm email OFF**.
    (Supabase's free email service only sends a few emails per hour, and the chairman approves
    every new account anyway.)
-5. **Project Settings → API Keys / Data API**: copy these three values for step 2:
-   - Project URL (looks like `https://abcd1234.supabase.co`)
-   - `anon` / publishable key
-   - `service_role` / secret key (keep this one private)
+5. Copy three values for step 2:
+   - **Project URL**: Project Settings → Data API (looks like `https://abcd1234.supabase.co`)
+   - **Publishable key**: Project Settings → API Keys. Starts with `sb_publishable_...`
+     (older projects call it the `anon` key). This one is safe in the app.
+   - **Secret key**: same page. Starts with `sb_secret_...` (older: `service_role`).
+     This one must **never** go in a `VITE_` variable, or it is shipped to every phone.
 
 ## 2. Vercel (hosting)
 
@@ -29,13 +31,16 @@ Setup takes about 30 minutes and is done once, by one person.
 | Name | Value |
 | --- | --- |
 | `VITE_SUPABASE_URL` | Project URL from Supabase |
-| `VITE_SUPABASE_ANON_KEY` | anon key from Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | service_role key from Supabase |
+| `VITE_SUPABASE_ANON_KEY` | **Publishable** key (`sb_publishable_...`) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Secret** key (`sb_secret_...`), server only |
 | `VITE_VAPID_PUBLIC_KEY` | from `secrets-for-vercel.txt` (or run `npm run vapid-keys`) |
 | `VAPID_PRIVATE_KEY` | from `secrets-for-vercel.txt` |
 | `VAPID_SUBJECT` | `mailto:` + your email |
 | `CRON_SECRET` | from `secrets-for-vercel.txt` (any long random text) |
 
+   Anything starting with `VITE_` is built into the app that runs on phones, so only the
+   publishable key goes there. After changing a variable, go to **Deployments → ⋯ → Redeploy**,
+   because variables are only read when the app is built.
 5. **Deploy**. You get a link like `https://sathi-bhai.vercel.app`.
 6. Back in Supabase → **Authentication → URL Configuration**: set **Site URL** to that link
    and add `https://YOUR-LINK/reset-password` under Redirect URLs (for "forgot password").

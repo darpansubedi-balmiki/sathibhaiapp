@@ -48,6 +48,11 @@ function Tabs() {
   )
 }
 
+function isSecretKey(key: string) {
+  if (key.startsWith('sb_secret_')) return true
+  try { return /service_role/.test(atob((key.split('.')[1] || '').replace(/-/g, '+').replace(/_/g, '/'))) } catch { return false }
+}
+
 export default function App() {
   const { session, me, loading } = useApp()
   const loc = useLocation()
@@ -57,6 +62,16 @@ export default function App() {
       <div className="shell"><div className="page"><div className="card">
         <h2>Setup needed</h2>
         <p>Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to the environment, then rebuild. See SETUP.md.</p>
+      </div></div></div>
+    )
+  }
+  const key = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '')
+  if (isSecretKey(key)) {
+    return (
+      <div className="shell"><div className="page"><div className="card alert red">
+        <h2>Wrong Supabase key</h2>
+        <p>VITE_SUPABASE_ANON_KEY contains the <b>secret</b> key. Put the <b>publishable</b> key (sb_publishable_…) there instead,
+          put the secret key only in SUPABASE_SERVICE_ROLE_KEY, rotate the secret key in Supabase, and redeploy. See SETUP.md.</p>
       </div></div></div>
     )
   }
