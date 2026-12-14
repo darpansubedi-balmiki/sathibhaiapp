@@ -1,7 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 
-const url = import.meta.env.VITE_SUPABASE_URL as string
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+/** Accept the project URL with or without a trailing slash or a /rest/v1 path. */
+export function cleanSupabaseUrl(raw: string | undefined): string {
+  return String(raw ?? '').trim().replace(/\/+$/, '').replace(/\/(rest|auth|storage)\/v1$/, '').replace(/\/+$/, '')
+}
+const url = cleanSupabaseUrl(import.meta.env.VITE_SUPABASE_URL as string)
+const key = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim()
 export const configured = Boolean(url && key)
 export const supabase = createClient(url || 'http://localhost', key || 'missing', {
   auth: { persistSession: true, autoRefreshToken: true },

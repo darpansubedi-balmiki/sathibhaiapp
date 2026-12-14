@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { adToBS, bsToAD, bsMonthDays, formatBS, lateFee, todayNepal, recentBSMonths } from './bs'
 import { amountInNepaliWords, rs } from './money'
 import { loanState, splitPayment } from './loanCalc'
+import { cleanSupabaseUrl } from './supabase'
+
+describe('supabase url', () => {
+  it('strips trailing slash and /rest/v1', () => {
+    for (const u of ['https://ab.supabase.co', 'https://ab.supabase.co/', 'https://ab.supabase.co/rest/v1/', ' https://ab.supabase.co/rest/v1 '])
+      expect(cleanSupabaseUrl(u)).toBe('https://ab.supabase.co')
+  })
+})
 
 describe('BS calendar', () => {
   it('converts AD <-> BS', () => {

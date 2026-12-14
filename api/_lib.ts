@@ -2,8 +2,9 @@
 import { createClient } from '@supabase/supabase-js'
 import * as webpush from 'web-push'
 
-const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+const url = String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim()
+  .replace(/\/+$/, '').replace(/\/(rest|auth|storage)\/v1$/, '').replace(/\/+$/, '')
+const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
 
 export const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
