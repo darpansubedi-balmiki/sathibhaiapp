@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { memberName, useApp, useRoles, useT } from '../lib/app'
 import { must, notify, supabase } from '../lib/supabase'
 import { formatDateTimeBS, toNpDigits } from '../lib/bs'
-import type { Meeting } from '../lib/types'
-import { Avatar, Loading, TopBar, useAction } from '../components/ui'
+import type { Meeting, Rsvp } from '../lib/types'
+import { Avatar, Field, Loading, Money, TopBar, useAction } from '../components/ui'
 import { MapPicker } from '../components/MapPicker'
 import { MeetingStatus } from './Meetings'
 
@@ -13,17 +13,22 @@ type Att = { member_id: string; status: 'present' | 'absent' | 'absent_informed'
 export default function MeetingDetail() {
   const { id } = useParams()
   const T = useT()
-  const { me, members, lang } = useApp()
+  const { me, members, lang, settings } = useApp()
   const roles = useRoles()
   const [m, setM] = useState<Meeting | null>(null)
   const [att, setAtt] = useState<Att[]>([])
   const [minutes, setMinutes] = useState('')
+  const [rsvps, setRsvps] = useState<Rsvp[]>([])
+  const [reason, setReason] = useState('')
+  const [askNo, setAskNo] = useState(false)
   const act = useAction()
   const load = async () => {
     const { data } = await supabase.from('meetings').select('*').eq('id', id).maybeSingle()
-    setM(data as Meeting); setMinutes((data as Meeting)?.minutes ?? '')
+    setM(data as Meeting); setMinutes((cur) => cur || ((data as Meeting)?.minutes ?? ''))
     const { data: a } = await supabase.from('attendance').select('member_id,status').eq('meeting_id', id)
     setAtt((a as Att[]) ?? [])
+    const { data: r } = await supabase.from('meeting_rsvp').select('*').eq('meeting_id', id)
+    setRsvps((r as Rsvp[]) ?? [])
   }
   useEffect(() => { load() }, [id])
   if (!m) return <><TopBar title="" back /><Loading /></>
@@ -40,9 +45,19 @@ export default function MeetingDetail() {
   })
   const mark = (memberId: string, status: Att['status']) => act.run(async () => {
     must(await supabase.from('attendance').upsert({ meeting_id: m.id, member_id: memberId, status }))
-    setAtt([...att.filter((a) => a.member_id !== memberId), { member_id: memberId, status }])
+    await load()  // the database may turn "absent" into "informed" if they replied beforehand
   })
   const myAtt = att.find((a) => a.member_id === me!.id)
+  const myRsvp = rsvps.find((r) => r.member_id === me!.id)
+  const rsvpOf = (mid: string) => rsvps.find((r) => r.member_id === mid)
+  const yes = rsvps.filter((r) => r.response === 'yes'), no = rsvps.filter((r) => r.response === 'no')
+  const fine = Number(settings?.meeting_absence_fine ?? 0)
+  const reply = (response: 'yes' | 'no') => act.run(async () => {
+    must(await supabase.from('meeting_rsvp').upsert({ meeting_id: m.id, member_id: me!.id, response, reason: response === 'no' ? reason || null : null }))
+    if (response === 'no') await notify('rsvp_no', m.id)
+    setAskNo(false); await load()
+  })
+  const nameList = (list: Rsvp[]) => list.map((r) => memberName(members, r.member_id, lang)).join(', ')
   const showMinutes = m.minutes_status === 'approved' || roles.canMeetings
 
   return (
@@ -58,6 +73,32 @@ export default function MeetingDetail() {
         </div>
         {m.location_lat != null && m.location_lng != null && <MapPicker value={{ lat: m.location_lat, lng: m.location_lng }} editable={false} />}
 
+
+        {!started && ['proposed', 'approved'].includes(m.status) && (
+          <div className="card stack">
+            <h2>{T('Will you attend?', 'तपाईं आउनुहुन्छ?')}</h2>
+            {myRsvp && !askNo && (
+              <div className={`alert ${myRsvp.response === 'yes' ? 'green' : ''}`}>
+                {myRsvp.response === 'yes' ? T("✓ You said you'll attend.", '✓ तपाईं आउने भन्नुभयो।') : <>{T("You said you can't attend.", 'तपाईं आउन नसक्ने भन्नुभयो।')}{myRsvp.reason ? ` (${myRsvp.reason})` : ''}</>}
+              </div>
+            )}
+            {askNo ? (
+              <div className="form">
+                <Field label={T('Reason (optional)', 'कारण (ऐच्छिक)')}><input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+                <div className="row"><button className="btn" disabled={act.busy} onClick={() => reply('no')}>{T('Send', 'पठाउनुहोस्')}</button><button className="btn ghost" onClick={() => setAskNo(false)}>{T('Back', 'फिर्ता')}</button></div>
+              </div>
+            ) : (
+              <div className="row">
+                <button className={`btn ${myRsvp?.response === 'yes' ? '' : 'secondary'}`} disabled={act.busy} onClick={() => reply('yes')}>✓ {T("I'll attend", 'आउँछु')}</button>
+                <button className={`btn ${myRsvp?.response === 'no' ? 'danger' : 'secondary'}`} disabled={act.busy} onClick={() => setAskNo(true)}>{T("Can't attend", 'आउन सक्दिनँ')}</button>
+              </div>
+            )}
+            {fine > 0 && <div className="muted small">{T('If you miss the meeting without telling the group here first, the fine is', 'यहाँ पहिले जानकारी नदिई बैठकमा नआएमा जरिवाना')} <Money n={fine} />.</div>}
+            <div className="small">✓ {yes.length} {T('coming', 'आउने')} · ✗ {no.length} {T('not coming', 'नआउने')} · {Math.max(0, active.length - rsvps.length)} {T('no reply', 'जवाफ बाँकी')}</div>
+            {yes.length > 0 && <div className="muted small">{T('Coming', 'आउने')}: {nameList(yes)}</div>}
+            {no.length > 0 && <div className="muted small">{T('Not coming', 'नआउने')}: {nameList(no)}</div>}
+          </div>
+        )}
         {roles.isChairman && m.status === 'proposed' && (
           <div className="card stack">
             <h2>{T('Approve date and place?', 'मिति र स्थान स्वीकृत गर्ने?')}</h2>
@@ -85,7 +126,13 @@ export default function MeetingDetail() {
                     return (
                       <div key={p.id} className="row">
                         <Avatar p={p} />
-                        <div className="grow ellipsis">{(lang === 'np' && p.full_name_np) || p.full_name}</div>
+                        <div className="grow">
+                          <div className="ellipsis">{(lang === 'np' && p.full_name_np) || p.full_name}</div>
+                          <div className="muted small ellipsis">
+                            {rsvpOf(p.id)?.response === 'no' ? <>✗ {T('said not coming', 'नआउने भनेका')}{rsvpOf(p.id)?.reason ? `: ${rsvpOf(p.id)?.reason}` : ''}</> : rsvpOf(p.id)?.response === 'yes' ? T('said coming', 'आउने भनेका') : T('no reply', 'जवाफ दिएनन्')}
+                            {s === 'absent' && fine > 0 && <span className="badge red" style={{ marginLeft: 4 }}>{T('fine', 'जरिवाना')} <Money n={fine} /></span>}
+                          </div>
+                        </div>
                         <div className="seg" style={{ width: 190 }}>
                           <button className={s === 'present' ? 'on' : ''} onClick={() => mark(p.id, 'present')}>✓</button>
                           <button className={s === 'absent_informed' ? 'on' : ''} onClick={() => mark(p.id, 'absent_informed')} title={T('Absent with notice', 'सूचना दिई अनुपस्थित')}>{T('Informed', 'सूचित')}</button>

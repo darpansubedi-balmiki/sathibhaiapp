@@ -96,7 +96,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return go(`${event}:${id}:${m.updated_at}`, await idsByRole('chairman'), { title: 'Meeting needs your approval', body: `${m.title}: ${when}, ${m.location_text}`, url })
         case 'meeting_approved':
           if (m.status !== 'approved') return deny()
-          return go(`${event}:${id}:${m.updated_at}`, all, { title: `📅 ${m.title}`, body: `${when} · ${m.location_text}`, url, tag: `meeting-${id}` })
+          return go(`${event}:${id}:${m.updated_at}`, all, { title: `📅 ${m.title}`, body: `${when} · ${m.location_text}. Tap to say if you're coming.`, url, tag: `meeting-${id}` })
         case 'meeting_cancelled':
           if (m.status !== 'cancelled') return deny()
           return go(`${event}:${id}`, all, { title: `Meeting cancelled: ${m.title}`, body: `The meeting on ${when} has been cancelled.`, url, tag: `meeting-${id}` })
@@ -108,6 +108,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return go(`${event}:${id}`, all, { title: 'Meeting decisions', body: `Minutes for ${m.title} were approved. Tap to read.`, url })
       }
       return deny()
+    }
+
+    // ---- QR payment receipts ----
+    if (event === 'proof_submitted' || event === 'proof_rejected') {
+      const { data: pr } = await admin.from('payment_proofs').select('*').eq('id', id).maybeSingle()
+      if (!pr) return deny()
+      if (event === 'proof_submitted') {
+        if (pr.member_id !== caller.id || pr.status !== 'pending') return deny()
+        return go(`${event}:${id}`, await idsByRole('treasurer', 'chairman'), { title: 'Payment receipt to check', body: `${npName(caller)} uploaded a receipt for ${npRs(pr.amount)}.`, url: '/contributions' })
+      }
+      if (!isMoney || pr.status !== 'rejected') return deny()
+      return go(`${event}:${id}`, [pr.member_id], { title: 'Receipt not accepted', body: `Your payment receipt was not accepted${pr.reject_reason ? `: ${pr.reject_reason}` : '.'} Please check and upload again.`, url: '/' })
+    }
+
+    // ---- meeting reply: "can't attend" ----
+    if (event === 'rsvp_no') {
+      const { data: r } = await admin.from('meeting_rsvp').select('*').eq('meeting_id', id).eq('member_id', caller.id).maybeSingle()
+      if (!r || r.response !== 'no') return deny()
+      const { data: m } = await admin.from('meetings').select('title').eq('id', id).maybeSingle()
+      return go(`${event}:${id}:${caller.id}:${r.responded_at}`, await idsByRole('secretary', 'chairman'), { title: `Can't attend: ${m?.title ?? 'meeting'}`, body: `${npName(caller)} won't attend${r.reason ? `: ${r.reason}` : '.'}`, url: `/meetings/${id}` })
     }
 
     if (event === 'notice') {

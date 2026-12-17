@@ -30,7 +30,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (![3, 1, 0].includes(d)) continue
       if (!(await once(`meeting_reminder:${m.id}:${m.starts_at}:${d}`))) continue
       const when = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`
-      await sendTo(all, { title: `📅 ${when}: ${m.title}`, body: `${formatDateTimeBS(m.starts_at, 'en')} · ${m.location_text}`, url: `/meetings/${m.id}`, tag: `meeting-${m.id}` })
+      const { data: replies } = await admin.from('meeting_rsvp').select('member_id').eq('meeting_id', m.id)
+      const replied = new Set((replies ?? []).map((r) => r.member_id))
+      const body = `${formatDateTimeBS(m.starts_at, 'en')} · ${m.location_text}`
+      await sendTo(all.filter((id) => replied.has(id)), { title: `📅 ${when}: ${m.title}`, body, url: `/meetings/${m.id}`, tag: `meeting-${m.id}` })
+      await sendTo(all.filter((id) => !replied.has(id)), { title: `📅 ${when}: ${m.title}`, body: `${body}. Tap to say if you're coming.`, url: `/meetings/${m.id}`, tag: `meeting-${m.id}` })
       log.push(`meeting ${m.id} d-${d}`)
     }
 
@@ -47,16 +51,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       log.push('month end')
     }
 
-    // 3. Monthly savings due: 3 days before and on the due day, to those who haven't paid.
+    // 3. Monthly savings: 1 week before the due day, on the day, then the day after
+    //    and every week while still unpaid (with the late fee so far).
     if (settings) {
       const due = monthlyDueDate(bs.y, bs.m, settings.due_day_bs)
       const d = daysBetween(today, due)
-      if ((d === 3 || d === 0) && (await once(`contrib_due:${bs.y}-${bs.m}:${d}`))) {
+      const lateDays = -d
+      const remind = d === 7 || d === 0 || (lateDays > 0 && lateDays % 7 === 1)
+      if (remind && (await once(`contrib_due:${bs.y}-${bs.m}:${d}`))) {
         const { data: paid } = await admin.from('contributions').select('member_id').eq('kind', 'monthly').eq('bs_year', bs.y).eq('bs_month', bs.m)
-        const paidSet = new Set((paid ?? []).map((p) => p.member_id))
-        const unpaid = all.filter((id) => !paidSet.has(id))
-        await sendTo(unpaid, { title: d === 0 ? 'Monthly savings due today' : 'Monthly savings reminder', body: `Please pay ${npRs(settings.monthly_amount)} for ${monthName} ${d === 0 ? 'today' : 'within 3 days'}.${settings.late_fees_enabled ? ` Late payments cost ${npRs(settings.late_fee_per_day)} per day.` : ''}`, url: '/contributions' })
-        log.push(`contrib due d-${d} -> ${unpaid.length}`)
+        const { data: pending } = await admin.from('payment_proofs').select('member_id').eq('bs_year', bs.y).eq('bs_month', bs.m).eq('status', 'pending')
+        const done = new Set([...(paid ?? []), ...(pending ?? [])].map((p) => p.member_id))
+        const unpaid = all.filter((id) => !done.has(id))
+        const amt = npRs(settings.monthly_amount)
+        const msg = d === 7
+          ? { title: 'Monthly collection is coming', body: `${amt} for ${monthName} is due by ${monthName} ${settings.due_day_bs}. Pay with the QR in the app and upload the receipt.` }
+          : d === 0
+          ? { title: 'Monthly savings due today', body: `Please pay ${amt} for ${monthName} today with the QR in the app.${settings.late_fees_enabled ? ` From tomorrow the late fee is ${npRs(settings.late_fee_per_day)} per day.` : ''}` }
+          : { title: `Late payment: ${lateDays} day${lateDays === 1 ? '' : 's'}`, body: `Your ${amt} for ${monthName} is late.${settings.late_fees_enabled ? ` Late fee so far: ${npRs(lateDays * Number(settings.late_fee_per_day))}.` : ''} Please pay and upload the receipt.` }
+        await sendTo(unpaid, { ...msg, url: '/' })
+        log.push(`contrib d${d} -> ${unpaid.length}`)
       }
     }
 

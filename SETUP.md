@@ -11,6 +11,9 @@ Setup takes about 30 minutes and is done once, by one person.
    region **South Asia (Mumbai)**. Wait ~2 minutes.
 3. Left menu **SQL Editor** → **New query** → paste the whole of `supabase/schema.sql` → **Run**.
    You should see "Success. No rows returned".
+   Then do the same, one at a time and in order, for each file in `supabase/migrations/`
+   (for example `002_payments_rsvp_fines.sql`). When an update adds a new file there, run
+   just that new file.
 4. **Authentication → Sign In / Providers → Email**: keep Email on, and turn **Confirm email OFF**.
    (Supabase's free email service only sends a few emails per hour, and the chairman approves
    every new account anyway.)

@@ -56,7 +56,37 @@ export type Settings = {
   loan_term_months: number
   min_witnesses: number
   profit_split: 'undecided' | 'by_contribution' | 'equal'
+  meeting_absence_fine: number
+  payment_qr_path: string | null
+  payment_instructions: string | null
 }
+
+export type PaymentProof = {
+  id: string
+  member_id: string
+  bs_year: number
+  bs_month: number
+  amount: number
+  path: string
+  note: string | null
+  status: 'pending' | 'accepted' | 'rejected'
+  submitted_at: string
+  reject_reason: string | null
+}
+
+export type Fine = {
+  id: string
+  member_id: string
+  kind: string
+  meeting_id: string | null
+  amount: number
+  paid_on: string | null
+  note: string | null
+  created_at: string
+}
+
+export type Rsvp = { meeting_id: string; member_id: string; response: 'yes' | 'no'; reason: string | null; responded_at: string }
+export type AttendanceStat = { member_id: string; attended: number; informed: number; missed: number; held: number }
 
 export type Contribution = {
   id: string
@@ -135,6 +165,7 @@ export type Summary = {
   shares: number
   monthly: number
   late_fees: number
+  fines: number
   other_income: number
   expenses: number
   lent_total: number

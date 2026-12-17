@@ -1,7 +1,7 @@
 // Runs schema.sql in an in-memory Postgres (PGlite) and checks the
 // permission rules: who can see and change what.
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -37,6 +37,7 @@ beforeAll(async () => {
   await db.exec(readFileSync(resolve(dir, 'test/stubs.sql'), 'utf8'))
   const schema = readFileSync(resolve(dir, 'schema.sql'), 'utf8').replace(/create extension[^;]*;/, '')
   await db.exec(schema)
+  for (const f of readdirSync(resolve(dir, 'migrations')).sort()) await db.exec(readFileSync(resolve(dir, 'migrations', f), 'utf8'))
   // schema.sql grants the public tables itself; storage is granted by Supabase.
   await db.exec(`grant select, insert, update, delete on all tables in schema storage to authenticated;`)
   for (const [k, id] of Object.entries(ids)) {
@@ -181,5 +182,63 @@ describe('meetings', () => {
     expect(rows.find((r: any) => r.member_id === ids.ram).streak).toBe(0)
     expect(rows.find((r: any) => r.member_id === ids.sita).streak).toBe(1)
     expect(await as(ids.ram, `select * from absence_streaks()`)).toHaveLength(0)
+  })
+})
+
+describe('due day, receipts, RSVP and meeting fines', () => {
+  it('settings now default to the 5th with late fees on', async () => {
+    const r = await admin(`select due_day_bs, late_fees_enabled, meeting_absence_fine from settings`)
+    expect(r[0]).toMatchObject({ due_day_bs: 5, late_fees_enabled: true })
+    expect(Number(r[0].meeting_absence_fine)).toBe(100)
+  })
+  it('treasurer can set the QR but not other settings', async () => {
+    await as(ids.treas, `update settings set payment_qr_path = 'qr/x.png' where id = 1`)
+    await expect(as(ids.treas, `update settings set interest_pct_per_month = 1 where id = 1`)).rejects.toThrow(/chairman/)
+    await expect(as(ids.ram, `update settings set payment_qr_path = 'y' where id = 1`).then((r) => r)).resolves.toBeDefined()
+    expect((await admin(`select payment_qr_path from settings`))[0].payment_qr_path).toBe('qr/x.png')
+  })
+  it('members upload receipts; only money officers accept them', async () => {
+    const r = await as(ids.sita, `insert into payment_proofs (member_id, bs_year, bs_month, amount, path, status) values ($1, 2083, 9, 2000, 'p', 'accepted') returning id, status`, [ids.sita])
+    expect(r[0].status).toBe('pending')
+    await as(ids.sita, `update payment_proofs set status = 'accepted' where id = $1`, [r[0].id])
+    expect((await admin(`select status from payment_proofs where id = $1`, [r[0].id]))[0].status).toBe('pending')
+    expect(await as(ids.ram, `select id from payment_proofs`)).toHaveLength(0)
+    const u = await as(ids.treas, `update payment_proofs set status = 'accepted' where id = $1 returning reviewed_by`, [r[0].id])
+    expect(u[0].reviewed_by).toBe(ids.treas)
+  })
+  let mId = ''
+  it('members say if they will attend, before the meeting only', async () => {
+    mId = (await as(ids.chair, `insert into meetings (title, starts_at, location_text) values ('Next', now() + interval '2 days', 'X') returning id`))[0].id
+    await as(ids.ram, `insert into meeting_rsvp (meeting_id, member_id, response, reason) values ($1, $2, 'no', 'travelling')`, [mId, ids.ram])
+    await as(ids.sita, `insert into meeting_rsvp (meeting_id, member_id, response) values ($1, $2, 'yes')`, [mId, ids.sita])
+    await expect(as(ids.ram, `insert into meeting_rsvp (meeting_id, member_id, response) values ($1, $2, 'yes')`, [mId, ids.sita])).rejects.toThrow()
+    expect(await as(ids.newbie, `select * from meeting_rsvp where meeting_id = $1`, [mId])).toHaveLength(2)
+  })
+  it('absent without notice gets the Rs 100 fine; informed absence does not', async () => {
+    await admin(`update meetings set starts_at = now() - interval '1 hour', status = 'held' where id = $1`, [mId])
+    await expect(as(ids.ram, `update meeting_rsvp set response = 'yes' where meeting_id = $1 and member_id = $2`, [mId, ids.ram])).rejects.toThrow(/before the meeting/)
+    await as(ids.sec, `insert into attendance values ($1, $2, 'absent'), ($1, $3, 'absent')`, [mId, ids.ram, ids.sita])
+    const att = await admin(`select member_id, status from attendance where meeting_id = $1`, [mId])
+    expect(att.find((a: any) => a.member_id === ids.ram).status).toBe('absent_informed')
+    const f = await admin(`select member_id, amount from fines where meeting_id = $1`, [mId])
+    expect(f).toHaveLength(1)
+    expect(f[0].member_id).toBe(ids.sita)
+    expect(Number(f[0].amount)).toBe(100)
+  })
+  it('correcting attendance removes the unpaid fine', async () => {
+    await as(ids.sec, `update attendance set status = 'present' where meeting_id = $1 and member_id = $2`, [mId, ids.sita])
+    expect(await admin(`select * from fines where meeting_id = $1`, [mId])).toHaveLength(0)
+  })
+  it('fines are private to the member and officers; counts are visible to all', async () => {
+    await as(ids.sec, `update attendance set status = 'absent' where meeting_id = $1 and member_id = $2`, [mId, ids.sita])
+    expect(await as(ids.ram, `select * from fines`)).toHaveLength(0)
+    expect(await as(ids.sita, `select * from fines`)).toHaveLength(1)
+    await as(ids.sec, `update fines set paid_on = current_date`)
+    expect((await admin(`select paid_on from fines`))[0].paid_on).toBeNull()
+    await as(ids.treas, `update fines set paid_on = current_date`)
+    const stats = await as(ids.ram, `select * from attendance_stats()`)
+    expect(stats.find((s: any) => s.member_id === ids.sita)).toMatchObject({ missed: 2, held: 2 })
+    expect(stats.find((s: any) => s.member_id === ids.ram)).toMatchObject({ attended: 1, informed: 1, held: 2 })
+    expect(Number((await as(ids.ram, `select fund_summary() as s`))[0].s.fines)).toBe(100)
   })
 })

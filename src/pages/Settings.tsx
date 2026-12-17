@@ -18,8 +18,8 @@ export default function SettingsPage() {
     <>
       <TopBar title={T('Fund settings', 'कोष सेटिङ')} back />
       <form className="page" onSubmit={(e) => { e.preventDefault(); run(async () => {
-        const { fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split } = s
-        must(await supabase.from('settings').update({ fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, updated_at: new Date().toISOString() }).eq('id', 1))
+        const { fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, meeting_absence_fine } = s
+        must(await supabase.from('settings').update({ fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, meeting_absence_fine, updated_at: new Date().toISOString() }).eq('id', 1))
         await reload(); setOk(true)
       }) }}>
         <div className="card form">
@@ -49,6 +49,10 @@ export default function SettingsPage() {
             <Field label={T('Witnesses needed', 'आवश्यक साक्षी')}><input type="number" min={0} value={s.min_witnesses} onChange={num('min_witnesses')} /></Field>
           </div>
           <div className="muted small">{T('Changes apply to new loans only. Existing loans keep their rates.', 'परिवर्तन नयाँ ऋणमा मात्र लागू हुन्छ।')}</div>
+        </div>
+        <div className="card form">
+          <h2>{T('Meetings', 'बैठक')}</h2>
+          <Field label={T('Fine for missing a meeting without notice', 'सूचना नदिई बैठकमा अनुपस्थित भएमा जरिवाना')}><input type="number" min={0} value={s.meeting_absence_fine} onChange={num('meeting_absence_fine')} /></Field>
         </div>
         <div className="card form">
           <h2>{T('Profit split', 'नाफा बाँडफाँड')}</h2>

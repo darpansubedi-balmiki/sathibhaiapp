@@ -150,5 +150,5 @@ table.grid th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
   .paper { box-shadow: none; padding: 0; }
 }
 @media (max-width: 420px) { .paper .witness { grid-template-columns: 1fr; } }
-.page > *, .grid2 > *, .form > *, .two > *, .row > * { min-width: 0; }
+.page > *, .grid2 > *, .form > *, .two > *, .row > *, .list > *, .stack > * { min-width: 0; }
 .bsdate select { padding: 9px 6px; }

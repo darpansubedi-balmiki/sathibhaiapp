@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import type { AttendanceStat } from '../lib/types'
 import { useApp, useRoles, useT } from '../lib/app'
 import { toNpDigits } from '../lib/bs'
 import { MemberRow, TopBar } from '../components/ui'
@@ -8,6 +10,9 @@ export default function Members() {
   const { members, lang } = useApp()
   const { isChairman } = useRoles()
   const [q, setQ] = useState('')
+  const [stats, setStats] = useState<AttendanceStat[]>([])
+  useEffect(() => { supabase.rpc('attendance_stats').then(({ data }) => setStats((data as AttendanceStat[]) ?? [])) }, [])
+  const n = (x: number) => (lang === 'np' ? toNpDigits(x) : String(x))
   const pending = members.filter((m) => !m.active)
   const active = members.filter((m) => m.active)
   const match = (s: string | null) => (s ?? '').toLowerCase().includes(q.toLowerCase())
@@ -29,7 +34,10 @@ export default function Members() {
         <div className="card">
           <div className="list">
             {shown.map((m) => (
-              <MemberRow key={m.id} p={m} right={m.phone ? <a href={`tel:${m.phone}`} className="btn secondary sm" onClick={(e) => e.stopPropagation()}>📞</a> : null} />
+              <MemberRow key={m.id} p={m} right={<>
+                {(() => { const st = stats.find((x) => x.member_id === m.id); return st && st.held > 0 ? <span className="badge grey" title={T('Meetings attended', 'उपस्थित बैठक')}>📅 {n(st.attended)}/{n(st.held)}</span> : null })()}
+                {m.phone ? <a href={`tel:${m.phone}`} className="btn secondary sm" onClick={(e) => e.stopPropagation()}>📞</a> : null}
+              </>} />
             ))}
           </div>
         </div>

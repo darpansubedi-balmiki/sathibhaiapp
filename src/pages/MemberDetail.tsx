@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { roleName, useApp, useRoles, useT } from '../lib/app'
 import { must, notify, supabase } from '../lib/supabase'
 import { bsMonthName, formatBS, toNpDigits } from '../lib/bs'
-import type { Contribution, Loan, MemberPrivate, Role } from '../lib/types'
+import type { AttendanceStat, Contribution, Loan, MemberPrivate, Role } from '../lib/types'
 import { Avatar, BSDate, Field, LoanStatusBadge, Money, RoleBadge, TopBar, useAction } from '../components/ui'
 import { MapPicker } from '../components/MapPicker'
 import { DocUpload } from '../components/DocUpload'
@@ -22,6 +22,7 @@ export default function MemberDetail() {
   const [loans, setLoans] = useState<Loan[]>([])
   const [streak, setStreak] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
+  const [att, setAtt] = useState<AttendanceStat | null>(null)
   const act = useAction()
   const isSelf = me?.id === id
   const n = (x: number) => (lang === 'np' ? toNpDigits(x) : String(x))
@@ -33,6 +34,7 @@ export default function MemberDetail() {
       supabase.from('contributions').select('*').eq('member_id', id).order('paid_on', { ascending: false }).then(({ data }) => setContribs((data as Contribution[]) ?? []))
       supabase.from('loans').select('*').eq('member_id', id).order('requested_at', { ascending: false }).then(({ data }) => setLoans((data as Loan[]) ?? []))
     }
+    supabase.rpc('attendance_stats').then(({ data }) => setAtt((data as AttendanceStat[] | null)?.find((r) => r.member_id === id) ?? null))
     if (roles.isOfficer) supabase.rpc('absence_streaks').then(({ data }) => setStreak((data as any[])?.find((r) => r.member_id === id)?.streak ?? 0))
   }, [id, isSelf, roles.isChairman, roles.isOfficer])
 
@@ -90,6 +92,7 @@ export default function MemberDetail() {
             <Row k={T('Permanent address', 'स्थायी ठेगाना')} v={m.permanent_address} />
             <Row k={T('Current address', 'हालको ठेगाना')} v={m.current_address} />
             <Row k={T('Emergency contact', 'आपत्कालीन सम्पर्क')} v={[m.emergency_contact_name, m.emergency_contact_phone].filter(Boolean).join(' · ')} />
+            <Row k={T('Meetings attended', 'उपस्थित बैठक')} v={att && att.held > 0 ? <>{n(att.attended)} / {n(att.held)}{att.informed > 0 && <span className="muted small"> · {n(att.informed)} {T('excused', 'सूचित अनुपस्थित')}</span>}{att.missed > 0 && <span className="badge red" style={{ marginLeft: 4 }}>{n(att.missed)} {T('missed', 'अनुपस्थित')}</span>}</> : T('No meetings yet', 'अझै बैठक भएको छैन')} />
             {roles.isOfficer && streak !== null && (
               <Row k={T('Meetings missed in a row', 'लगातार अनुपस्थित बैठक')} v={<span className={`badge ${streak >= 3 ? 'red' : streak > 0 ? 'gold' : ''}`}>{n(streak)}</span>} />
             )}

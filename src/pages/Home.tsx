@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp, useRoles, useT } from '../lib/app'
 import { supabase } from '../lib/supabase'
-import { adToBS, bsMonthName, formatDateTimeBS, monthlyDueDate, todayNepal, toNpDigits, daysBetween } from '../lib/bs'
+import { formatDateTimeBS, todayNepal, toNpDigits, daysBetween } from '../lib/bs'
 import { loanState } from '../lib/loanCalc'
 import { enablePush, isIOS, isStandalone, pushStatus, type PushStatus } from '../lib/push'
 import { BSDate, Money, TopBar, useAction } from '../components/ui'
+import { PayCard } from '../components/PayCard'
 import type { Contribution, Loan, LoanPayment, Meeting, Notice, Summary } from '../lib/types'
 
 export default function Home() {
@@ -22,7 +23,6 @@ export default function Home() {
   const [share, setShare] = useState<{ mine: number; all: number; members: number } | null>(null)
   const pushAct = useAction()
   const today = todayNepal()
-  const bsNow = adToBS(today)
 
   useEffect(() => {
     if (!me) return
@@ -55,13 +55,9 @@ export default function Home() {
     })()
   }, [roles.isOfficer, roles.isChairman, roles.isTreasurer])
 
-  const collected = sum ? Number(sum.shares) + Number(sum.monthly) + Number(sum.late_fees) + Number(sum.interest_earned) + Number(sum.penalty_earned) + Number(sum.other_income) : 0
+  const collected = sum ? Number(sum.shares) + Number(sum.monthly) + Number(sum.late_fees) + Number(sum.interest_earned) + Number(sum.penalty_earned) + Number(sum.other_income) + Number(sum.fines ?? 0) : 0
   const outstanding = sum ? Number(sum.lent_total) - Number(sum.principal_repaid) : 0
   const cash = sum ? collected + Number(sum.principal_repaid) - Number(sum.lent_total) - Number(sum.expenses) : 0
-  const paidThisMonth = myPaid.some((c) => c.kind === 'monthly' && c.bs_year === bsNow.y && c.bs_month === bsNow.m)
-  const hasShare = myPaid.some((c) => c.kind === 'share')
-  const myTotal = myPaid.reduce((a, c) => a + Number(c.amount), 0)
-  const dueDate = settings ? monthlyDueDate(bsNow.y, bsNow.m, settings.due_day_bs) : null
   const n = (x: number) => (lang === 'np' ? toNpDigits(x) : String(x))
 
   return (
@@ -96,17 +92,7 @@ export default function Home() {
           </div>
         )}
 
-        <div className="card stack">
-          <h2>{T('My savings', 'मेरो बचत')}</h2>
-          <div className="row between"><span className="muted">{T('Total I have paid', 'मैले जम्मा गरेको')}</span><strong><Money n={myTotal} /></strong></div>
-          {!hasShare && <div className="alert">{T('Share amount not recorded yet', 'शेयर रकम अझै जम्मा भएको छैन')} (<Money n={settings?.share_amount} />)</div>}
-          {paidThisMonth
-            ? <div className="alert green">✓ {bsMonthName(bsNow.m, lang)} {T('paid', 'को रकम बुझाइयो')}</div>
-            : <div className="alert">{bsMonthName(bsNow.m, lang)}: <Money n={settings?.monthly_amount} /> {T('due by', 'बुझाउने अन्तिम दिन')} <BSDate iso={dueDate} />
-                {settings?.late_fees_enabled && dueDate && daysBetween(dueDate, today) > 0 && <> · {T('late fee so far', 'हालसम्मको ढिलाइ शुल्क')} <Money n={daysBetween(dueDate, today) * settings.late_fee_per_day} /></>}
-              </div>}
-          <Link to="/contributions" className="btn ghost sm">{T('See my payments', 'मेरो भुक्तानी हेर्नुहोस्')} →</Link>
-        </div>
+        <PayCard myPaid={myPaid} />
 
         {settings && settings.profit_split !== 'undecided' && share && sum && (
           <div className="card stack">

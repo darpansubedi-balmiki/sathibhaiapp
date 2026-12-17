@@ -429,6 +429,7 @@ create or replace function guard_meeting_write() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   new.updated_at := now();
+  if auth.uid() is null then return new; end if;  -- server / SQL editor
   if tg_op = 'INSERT' then
     new.created_by := auth.uid();
     if is_chairman() then

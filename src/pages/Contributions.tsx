@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApp, useRoles, useT } from '../lib/app'
-import { must, notify, supabase } from '../lib/supabase'
+import { fileUrl, must, notify, shrinkImage, supabase } from '../lib/supabase'
 import { adToBS, bsMonthName, lateFee, recentBSMonths, todayNepal, toNpDigits } from '../lib/bs'
-import type { Contribution, Profile } from '../lib/types'
+import type { Contribution, Fine, Meeting, PaymentProof, Profile } from '../lib/types'
 import { Avatar, BSDate, Empty, Field, Money, TopBar, useAction } from '../components/ui'
+import { memberName } from '../lib/app'
 import { BSDateInput } from '../components/BSDateInput'
 
 type Ledger = { id: string; kind: 'income' | 'expense'; amount: number; description: string; entry_on: string }
@@ -11,7 +12,7 @@ type Ledger = { id: string; kind: 'income' | 'expense'; amount: number; descript
 export default function Contributions() {
   const T = useT()
   const roles = useRoles()
-  const [tab, setTab] = useState<'month' | 'mine' | 'ledger'>(roles.isOfficer ? 'month' : 'mine')
+  const [tab, setTab] = useState<'month' | 'mine' | 'fines' | 'ledger'>(roles.isOfficer ? 'month' : 'mine')
   return (
     <>
       <TopBar title={T('Savings & payments', 'बचत तथा भुक्तानी')} back />
@@ -20,10 +21,13 @@ export default function Contributions() {
           <div className="seg">
             <button className={tab === 'month' ? 'on' : ''} onClick={() => setTab('month')}>{T('By month', 'महिना अनुसार')}</button>
             <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>{T('Mine', 'मेरो')}</button>
+            <button className={tab === 'fines' ? 'on' : ''} onClick={() => setTab('fines')}>{T('Fines', 'जरिवाना')}</button>
             <button className={tab === 'ledger' ? 'on' : ''} onClick={() => setTab('ledger')}>{T('Income/expense', 'आय/व्यय')}</button>
           </div>
         )}
+        {tab === 'month' && roles.canMoney && <QrSettings />}
         {tab === 'month' && <MonthView />}
+        {tab === 'fines' && <FinesView />}
         {tab === 'mine' && <MineView />}
         {tab === 'ledger' && <LedgerView />}
       </div>
@@ -35,7 +39,11 @@ function MineView() {
   const T = useT()
   const { me, lang, settings } = useApp()
   const [rows, setRows] = useState<Contribution[]>([])
-  useEffect(() => { supabase.from('contributions').select('*').eq('member_id', me!.id).then(({ data }) => setRows((data as Contribution[]) ?? [])) }, [me])
+  const [fines, setFines] = useState<Fine[]>([])
+  useEffect(() => {
+    supabase.from('contributions').select('*').eq('member_id', me!.id).then(({ data }) => setRows((data as Contribution[]) ?? []))
+    supabase.from('fines').select('*').eq('member_id', me!.id).order('created_at', { ascending: false }).then(({ data }) => setFines((data as Fine[]) ?? []))
+  }, [me])
   const now = adToBS(todayNepal())
   const months = recentBSMonths(now, 12)
   const share = rows.find((r) => r.kind === 'share')
@@ -51,6 +59,15 @@ function MineView() {
         <div className="row between"><strong>{T('Share', 'शेयर')} (<Money n={settings?.share_amount} />)</strong>
           {share ? <span className="badge">✓ <BSDate iso={share.paid_on} /></span> : <span className="badge red">{T('Not paid', 'बाँकी')}</span>}</div>
       </div>
+      {fines.length > 0 && (
+        <div className="card stack">
+          <h2>{T('Meeting fines', 'बैठक जरिवाना')}</h2>
+          <div className="list">{fines.map((f) => (
+            <div key={f.id} className="row between small"><span><BSDate iso={f.created_at.slice(0, 10)} /></span><Money n={f.amount} />
+              {f.paid_on ? <span className="badge">✓ {T('Paid', 'तिरियो')}</span> : <span className="badge red">{T('Unpaid', 'बाँकी')}</span>}</div>
+          ))}</div>
+        </div>
+      )}
       <div className="card">
         <div className="list">
           {months.map(({ y, m }) => {
@@ -77,7 +94,11 @@ function MonthView() {
   const [y, m] = ym.split('-').map(Number)
   const [rows, setRows] = useState<Contribution[]>([])
   const [open, setOpen] = useState<{ member: Profile; kind: 'share' | 'monthly' } | null>(null)
-  const load = () => supabase.from('contributions').select('*').or(`kind.eq.share,and(bs_year.eq.${y},bs_month.eq.${m})`).then(({ data }) => setRows((data as Contribution[]) ?? []))
+  const [proofs, setProofs] = useState<PaymentProof[]>([])
+  const load = () => {
+    supabase.from('contributions').select('*').or(`kind.eq.share,and(bs_year.eq.${y},bs_month.eq.${m})`).then(({ data }) => setRows((data as Contribution[]) ?? []))
+    supabase.from('payment_proofs').select('*').eq('bs_year', y).eq('bs_month', m).eq('status', 'pending').then(({ data }) => setProofs((data as PaymentProof[]) ?? []))
+  }
   useEffect(() => { load() }, [ym])
   const active = members.filter((x) => x.active)
   const paid = rows.filter((r) => r.kind === 'monthly')
@@ -95,7 +116,8 @@ function MonthView() {
         <div className="stat"><div className="label">{T('Paid this month', 'यो महिना बुझाएका')}</div><div className="value">{lang === 'np' ? toNpDigits(`${paid.length}/${active.length}`) : `${paid.length}/${active.length}`}</div></div>
         <div className="stat"><div className="label">{T('Collected', 'संकलन')}</div><div className="value"><Money n={monthTotal} /></div></div>
       </div>
-      {!settings?.late_fees_enabled && roles.isChairman && <div className="alert small">{T('Late fees are off until you set the monthly due day in Settings.', 'मासिक बुझाउने गते सेटिङमा तय नगरेसम्म ढिलाइ शुल्क लाग्दैन।')}</div>}
+      {proofs.length > 0 && <div className="alert">🧾 {proofs.length} {T('receipt(s) waiting to be checked', 'रसिद जाँच गर्न बाँकी')}</div>}
+      <div className="muted small">{T('Due by day', 'बुझाउने अन्तिम गते')} {settings?.due_day_bs} · {settings?.late_fees_enabled ? <>{T('late fee', 'ढिलाइ शुल्क')} <Money n={settings?.late_fee_per_day} />/{T('day', 'दिन')}</> : T('late fees off', 'ढिलाइ शुल्क बन्द')}</div>
       <div className="card">
         <div className="list">
           {active.map((p) => {
@@ -116,6 +138,7 @@ function MonthView() {
                   {roles.canMoney && !c && <button className="btn sm" onClick={() => setOpen({ member: p, kind: 'monthly' })}>{T('Record', 'जम्मा')}</button>}
                   {roles.canMoney && c && <UndoButton c={c} onDone={load} />}
                 </div>
+                {!c && proofs.filter((x) => x.member_id === p.id).map((pr) => <ProofReview key={pr.id} proof={pr} member={p} canAct={roles.canMoney} onDone={load} />)}
                 {roles.canMoney && !s && open?.member.id !== p.id && <button className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => setOpen({ member: p, kind: 'share' })}>+ {T('Record share', 'शेयर जम्मा गर्नुहोस्')}</button>}
                 {open?.member.id === p.id && <RecordForm member={p} kind={open.kind} y={y} m={m} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); load() }} />}
               </div>
@@ -210,6 +233,122 @@ function LedgerView() {
           </div>
         )}
       </div>
+    </>
+  )
+}
+
+function ProofReview({ proof, member, canAct, onDone }: { proof: PaymentProof; member: Profile; canAct: boolean; onDone: () => void }) {
+  const T = useT()
+  const { settings, me } = useApp()
+  const [url, setUrl] = useState<string | null>(null)
+  const { busy, error, run } = useAction()
+  useEffect(() => { fileUrl('receipts', proof.path).then(setUrl) }, [proof.path])
+  const paidOn = todayNepal(new Date(proof.submitted_at))
+  const fee = settings?.late_fees_enabled ? lateFee(proof.bs_year, proof.bs_month, paidOn, settings.due_day_bs, Number(settings.late_fee_per_day)) : 0
+  return (
+    <div className="card flat stack">
+      <div className="row between small"><strong>🧾 {T('Receipt uploaded', 'रसिद अपलोड गरियो')}</strong><BSDate iso={paidOn} /></div>
+      {url && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="receipt" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', background: '#f2f2f2', borderRadius: 8 }} /></a>}
+      <div className="small">{T('Says paid', 'तिरेको भनिएको')}: <Money n={proof.amount} />{fee > 0 && <> · {T('late fee', 'ढिलाइ शुल्क')} <Money n={fee} /></>}</div>
+      {canAct && (
+        <div className="row">
+          <button className="btn sm" disabled={busy} onClick={() => run(async () => {
+            const row = must(await supabase.from('contributions').insert({
+              member_id: member.id, kind: 'monthly', bs_year: proof.bs_year, bs_month: proof.bs_month,
+              amount: Number(settings!.monthly_amount), late_fee: fee, paid_on: paidOn, note: 'QR receipt', recorded_by: me!.id,
+            }).select('id').single())
+            must(await supabase.from('payment_proofs').update({ status: 'accepted' }).eq('id', proof.id))
+            await notify('contribution_recorded', row.id)
+            onDone()
+          })}>✓ {T('Accept', 'स्वीकार')}</button>
+          <button className="btn danger sm" disabled={busy} onClick={() => {
+            const reason = prompt(T('Why is the receipt not accepted?', 'रसिद किन स्वीकार भएन?'))
+            if (reason === null) return
+            run(async () => {
+              must(await supabase.from('payment_proofs').update({ status: 'rejected', reject_reason: reason }).eq('id', proof.id))
+              await notify('proof_rejected', proof.id)
+              onDone()
+            })
+          }}>{T('Reject', 'अस्वीकार')}</button>
+        </div>
+      )}
+      {error && <div className="error">{error}</div>}
+    </div>
+  )
+}
+
+function QrSettings() {
+  const T = useT()
+  const { settings, reload } = useApp()
+  const [url, setUrl] = useState<string | null>(null)
+  const [text, setText] = useState(settings?.payment_instructions ?? '')
+  const [open, setOpen] = useState(!settings?.payment_qr_path)
+  const { busy, error, run } = useAction()
+  useEffect(() => { fileUrl('fund-files', settings?.payment_qr_path).then(setUrl) }, [settings?.payment_qr_path])
+  if (!open) return <button className="btn secondary sm" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}>📱 {T('Payment QR', 'भुक्तानी QR')}</button>
+  return (
+    <div className="card form">
+      <div className="row between"><h2>📱 {T('Payment QR for members', 'सदस्यका लागि भुक्तानी QR')}</h2>{settings?.payment_qr_path && <button className="btn ghost sm" onClick={() => setOpen(false)}>{T('Close', 'बन्द')}</button>}</div>
+      {url ? <img src={url} alt="QR" style={{ width: 200, margin: '0 auto', borderRadius: 8 }} /> : <div className="alert small">{T('Upload the fund account QR (eSewa, Khalti, Fonepay or bank) so members can pay from the app.', 'सदस्यहरूले एपबाट तिर्न सकून् भनेर कोषको खाताको QR (eSewa, Khalti, Fonepay वा बैंक) अपलोड गर्नुहोस्।')}</div>}
+      <label className="btn secondary sm">
+        {busy ? T('Uploading…', 'अपलोड हुँदैछ…') : url ? T('Replace QR', 'QR बदल्नुहोस्') : T('Upload QR image', 'QR फोटो अपलोड')}
+        <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) run(async () => {
+          const blob = await shrinkImage(f, 1200, 0.92)
+          const path = `qr/qr-${Date.now()}.jpg`
+          must(await supabase.storage.from('fund-files').upload(path, blob, { contentType: 'image/jpeg' }))
+          must(await supabase.from('settings').update({ payment_qr_path: path }).eq('id', 1))
+          if (settings?.payment_qr_path) await supabase.storage.from('fund-files').remove([settings.payment_qr_path])
+          await reload()
+        }) }} />
+      </label>
+      <Field label={T('Instructions shown under the QR (account name, number, remarks)', 'QR मुनि देखिने निर्देशन (खाताको नाम, नम्बर, कैफियत)')}>
+        <textarea style={{ minHeight: 70 }} value={text} onChange={(e) => setText(e.target.value)} placeholder={T('e.g. Sathi Bhai fund, NIC Asia 0123…, write your name in remarks', 'जस्तै: साथी भाइ कोष, NIC Asia 0123…, कैफियतमा आफ्नो नाम लेख्नुहोस्')} />
+      </Field>
+      <button className="btn sm" disabled={busy} onClick={() => run(async () => { must(await supabase.from('settings').update({ payment_instructions: text || null }).eq('id', 1)); await reload() })}>{T('Save instructions', 'निर्देशन सेभ')}</button>
+      {error && <div className="error">{error}</div>}
+    </div>
+  )
+}
+
+function FinesView() {
+  const T = useT()
+  const { members, lang } = useApp()
+  const roles = useRoles()
+  const [rows, setRows] = useState<Fine[]>([])
+  const [meetings, setMeetings] = useState<Meeting[]>([])
+  const { busy, error, run } = useAction()
+  const load = () => supabase.from('fines').select('*').order('created_at', { ascending: false }).then(({ data }) => setRows((data as Fine[]) ?? []))
+  useEffect(() => {
+    load()
+    supabase.from('meetings').select('*').eq('status', 'held').then(({ data }) => setMeetings((data as Meeting[]) ?? []))
+  }, [])
+  const unpaid = rows.filter((f) => !f.paid_on)
+  return (
+    <>
+      <div className="grid2">
+        <div className="stat"><div className="label">{T('Unpaid fines', 'नतिरेको जरिवाना')}</div><div className="value"><Money n={unpaid.reduce((a, f) => a + Number(f.amount), 0)} /></div></div>
+        <div className="stat"><div className="label">{T('Collected', 'संकलन')}</div><div className="value"><Money n={rows.filter((f) => f.paid_on).reduce((a, f) => a + Number(f.amount), 0)} /></div></div>
+      </div>
+      <div className="muted small">{T('A fine is added automatically when someone is marked absent from a meeting without telling the group beforehand.', 'बैठकमा पहिले नै जानकारी नदिई अनुपस्थित भएमा जरिवाना स्वतः थपिन्छ।')}</div>
+      <div className="card">
+        {rows.length === 0 ? <Empty>{T('No fines.', 'कुनै जरिवाना छैन।')}</Empty> : (
+          <div className="list">
+            {rows.map((f) => (
+              <div key={f.id} className="row">
+                <div className="grow">
+                  <strong className="ellipsis">{memberName(members, f.member_id, lang)}</strong>
+                  <div className="muted small ellipsis">{meetings.find((m) => m.id === f.meeting_id)?.title ?? T('Meeting', 'बैठक')} · <BSDate iso={f.created_at.slice(0, 10)} /></div>
+                </div>
+                <Money n={f.amount} />
+                {f.paid_on ? <span className="badge">✓ <BSDate iso={f.paid_on} /></span>
+                  : roles.canMoney ? <button className="btn sm" disabled={busy} onClick={() => run(async () => { must(await supabase.from('fines').update({ paid_on: todayNepal() }).eq('id', f.id)); load() })}>{T('Mark paid', 'तिरेको')}</button>
+                  : <span className="badge red">{T('Unpaid', 'बाँकी')}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {error && <div className="error">{error}</div>}
     </>
   )
 }
