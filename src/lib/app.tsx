@@ -24,10 +24,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [members, setMembers] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
-  const [lang, setLangState] = useState<Lang>((localStorage.getItem('lang') as Lang) || 'np')
+  const [lang, setLangState] = useState<Lang>((localStorage.getItem('ui-lang') as Lang) || 'en')
 
   const setLang = (l: Lang) => {
-    localStorage.setItem('lang', l)
+    localStorage.setItem('ui-lang', l)
     document.documentElement.lang = l === 'np' ? 'ne' : 'en'
     setLangState(l)
   }

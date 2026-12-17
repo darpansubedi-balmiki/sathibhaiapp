@@ -12,10 +12,10 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,woff2}'] },
       manifest: {
-        name: 'साथी भाइ इन्भेष्टमेन्ट',
-        short_name: 'साथी भाइ',
+        name: 'Sathi Bhai Investment',
+        short_name: 'Sathi Bhai',
         description: 'Sathi Bhai Investment Fund, Jhapa',
-        lang: 'ne',
+        lang: 'en',
         theme_color: '#0f5132',
         background_color: '#f6f3ec',
         display: 'standalone',

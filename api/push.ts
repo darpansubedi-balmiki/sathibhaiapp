@@ -28,19 +28,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (event === 'member_signed_up') {
       if (id !== caller.id) return deny()
       return go(`signup:${id}`, await idsByRole('chairman'), {
-        title: 'नयाँ सदस्य दर्ता', body: `${npName(caller) || caller.email} ले खाता खोल्नुभयो। स्वीकृत गर्नुहोस्।`, url: `/members/${id}`,
+        title: 'New member signed up', body: `${caller.full_name || caller.email} created an account. Please review and approve.`, url: `/members/${id}`,
       })
     }
     if (event === 'member_activated') {
       if (!isChair) return deny()
-      return go(`activated:${id}`, [id], { title: 'खाता स्वीकृत भयो', body: 'स्वागत छ! अब तपाईं कोषको विवरण हेर्न सक्नुहुन्छ। आफ्नो प्रोफाइल भर्नुहोस्।', url: '/profile' })
+      return go(`activated:${id}`, [id], { title: 'Account approved', body: 'Welcome! You can now see the fund. Please complete your profile.', url: '/profile' })
     }
     if (event === 'contribution_recorded') {
       if (!isMoney) return deny()
       const { data: c } = await admin.from('contributions').select('*').eq('id', id).maybeSingle()
       if (!c) return deny()
-      const what = c.kind === 'share' ? 'शेयर रकम' : 'मासिक बचत'
-      return go(`contrib:${id}`, [c.member_id], { title: 'भुक्तानी दर्ता भयो', body: `तपाईंको ${what} ${npRs(c.amount)}${Number(c.late_fee) > 0 ? ` (ढिलाइ शुल्क ${npRs(c.late_fee)})` : ''} जम्मा भयो।`, url: '/contributions' })
+      const what = c.kind === 'share' ? 'share payment' : 'monthly savings'
+      return go(`contrib:${id}`, [c.member_id], { title: 'Payment recorded', body: `Your ${what} of ${npRs(c.amount)}${Number(c.late_fee) > 0 ? ` (late fee ${npRs(c.late_fee)})` : ''} was recorded.`, url: '/contributions' })
     }
 
     // ---- loans ----
@@ -56,28 +56,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         case 'loan_requested':
           if (caller.id !== l.member_id && !isMoney) return deny()
           if (!need('requested')) return deny()
-          return go(`${event}:${id}`, [...treasurers, ...chairs], { title: 'नयाँ ऋण अनुरोध', body: `${who} ले ${amt} ऋण माग्नुभएको छ।`, url })
+          return go(`${event}:${id}`, [...treasurers, ...chairs], { title: 'New loan request', body: `${who} requested a loan of ${amt}.`, url })
         case 'loan_cancelled':
           if (!need('cancelled')) return deny()
-          return go(`${event}:${id}`, treasurers, { title: 'ऋण अनुरोध रद्द', body: `${who} ले ${amt} को अनुरोध रद्द गर्नुभयो।`, url })
+          return go(`${event}:${id}`, treasurers, { title: 'Loan request cancelled', body: `${who} cancelled the request for ${amt}.`, url })
         case 'loan_treasurer_ok':
           if (!isMoney || !need('treasurer_ok')) return deny()
-          return go(`${event}:${id}`, [...chairs, l.member_id], { title: 'ऋण सिफारिस भयो', body: `${who} को ${amt} ऋण कोषाध्यक्षले सिफारिस गर्नुभयो। संयोजकको स्वीकृति बाँकी।`, url })
+          return go(`${event}:${id}`, [...chairs, l.member_id], { title: 'Loan recommended', body: `The treasurer recommended ${who}'s loan of ${amt}. Waiting for the chairman's approval.`, url })
         case 'loan_approved':
           if (!isChair || !need('approved')) return deny()
-          return go(`${event}:${id}`, [l.member_id, ...treasurers], { title: 'ऋण स्वीकृत भयो', body: `${who} को ${amt} ऋण स्वीकृत भयो। चेक, नागरिकता प्रतिलिपि र २ साक्षीसहित रकम लिन आउनुहोस्।`, url })
+          return go(`${event}:${id}`, [l.member_id, ...treasurers], { title: 'Loan approved', body: `${who}'s loan of ${amt} is approved. Bring the cheque, a citizenship copy and 2 witnesses to collect it.`, url })
         case 'loan_rejected':
           if (!isMoney || !need('rejected')) return deny()
-          return go(`${event}:${id}`, [l.member_id], { title: 'ऋण अनुरोध अस्वीकृत', body: `तपाईंको ${amt} ऋण अनुरोध अस्वीकृत भयो${l.rejection_reason ? `: ${l.rejection_reason}` : '।'}`, url })
+          return go(`${event}:${id}`, [l.member_id], { title: 'Loan request rejected', body: `Your loan request for ${amt} was rejected${l.rejection_reason ? `: ${l.rejection_reason}` : '.'}`, url })
         case 'loan_disbursed':
           if (!isMoney || !need('disbursed')) return deny()
-          return go(`${event}:${id}`, [l.member_id, l.guarantor_id], { title: 'ऋण रकम दिइयो', body: `${who} लाई ${amt} ऋण दिइयो। ३ महिनाभित्र चुक्ता गर्नुपर्नेछ।`, url })
+          return go(`${event}:${id}`, [l.member_id, l.guarantor_id], { title: 'Loan handed over', body: `${who} received a loan of ${amt}. It must be repaid within 3 months.`, url })
         case 'loan_payment':
           if (!isMoney) return deny()
-          return go(null, [l.member_id], { title: 'ऋण भुक्तानी दर्ता भयो', body: `तपाईंको ऋणमा भुक्तानी दर्ता भयो। बाँकी हेर्न एप खोल्नुहोस्।`, url })
+          return go(null, [l.member_id], { title: 'Loan repayment recorded', body: `A repayment was recorded on your loan. Open the app to see what is left.`, url })
         case 'loan_repaid':
           if (!isMoney || !need('repaid')) return deny()
-          return go(`${event}:${id}`, [l.member_id, l.guarantor_id], { title: 'ऋण चुक्ता भयो', body: `${who} को ${amt} ऋण पूरा चुक्ता भयो। धन्यवाद!`, url })
+          return go(`${event}:${id}`, [l.member_id, l.guarantor_id], { title: 'Loan fully repaid', body: `${who}'s loan of ${amt} is fully repaid. Thank you!`, url })
       }
       return deny()
     }
@@ -87,25 +87,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!caller.active || !['secretary', 'chairman'].includes(caller.role)) return deny()
       const { data: m } = await admin.from('meetings').select('*').eq('id', id).maybeSingle()
       if (!m) return deny()
-      const when = formatDateTimeBS(m.starts_at, 'np')
+      const when = formatDateTimeBS(m.starts_at, 'en')
       const url = `/meetings/${id}`
       const all = (await activeMembers()).map((x) => x.id)
       switch (event) {
         case 'meeting_proposed':
           if (m.status !== 'proposed') return deny()
-          return go(`${event}:${id}:${m.updated_at}`, await idsByRole('chairman'), { title: 'बैठक स्वीकृत गर्नुहोस्', body: `${m.title}: ${when}, ${m.location_text}`, url })
+          return go(`${event}:${id}:${m.updated_at}`, await idsByRole('chairman'), { title: 'Meeting needs your approval', body: `${m.title}: ${when}, ${m.location_text}`, url })
         case 'meeting_approved':
           if (m.status !== 'approved') return deny()
           return go(`${event}:${id}:${m.updated_at}`, all, { title: `📅 ${m.title}`, body: `${when} · ${m.location_text}`, url, tag: `meeting-${id}` })
         case 'meeting_cancelled':
           if (m.status !== 'cancelled') return deny()
-          return go(`${event}:${id}`, all, { title: `बैठक रद्द: ${m.title}`, body: `${when} को बैठक रद्द गरिएको छ।`, url, tag: `meeting-${id}` })
+          return go(`${event}:${id}`, all, { title: `Meeting cancelled: ${m.title}`, body: `The meeting on ${when} has been cancelled.`, url, tag: `meeting-${id}` })
         case 'minutes_submitted':
           if (m.minutes_status !== 'submitted') return deny()
-          return go(`${event}:${id}:${m.updated_at}`, await idsByRole('chairman'), { title: 'माइन्युट स्वीकृत गर्नुहोस्', body: `${m.title} को माइन्युट तयार छ।`, url })
+          return go(`${event}:${id}:${m.updated_at}`, await idsByRole('chairman'), { title: 'Minutes need your approval', body: `Minutes for ${m.title} are ready.`, url })
         case 'minutes_approved':
           if (m.minutes_status !== 'approved') return deny()
-          return go(`${event}:${id}`, all, { title: 'बैठकको निर्णय', body: `${m.title} को माइन्युट स्वीकृत भयो। हेर्न थिच्नुहोस्।`, url })
+          return go(`${event}:${id}`, all, { title: 'Meeting decisions', body: `Minutes for ${m.title} were approved. Tap to read.`, url })
       }
       return deny()
     }

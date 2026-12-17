@@ -13,7 +13,7 @@ self.addEventListener('push', (event) => {
   let data: { title?: string; body?: string; url?: string; tag?: string } = {}
   try { data = event.data?.json() ?? {} } catch { data = { body: event.data?.text() } }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'साथी भाइ', {
+    self.registration.showNotification(data.title || 'Sathi Bhai', {
       body: data.body || '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',

@@ -56,12 +56,13 @@ export async function sendTo(memberIds: string[], msg: Msg): Promise<number> {
   return sent
 }
 
+// Notifications are written in English.
 export function npDigits(s: string | number) {
-  return String(s).replace(/[0-9]/g, (c) => '०१२३४५६७८९'[Number(c)])
+  return String(s)
 }
 export function npRs(n: number | string) {
-  return 'रु. ' + npDigits(new Intl.NumberFormat('en-IN').format(Math.round(Number(n))))
+  return 'Rs ' + new Intl.NumberFormat('en-IN').format(Math.round(Number(n)))
 }
 export function npName(p: { full_name?: string | null; full_name_np?: string | null } | null | undefined) {
-  return p?.full_name_np || p?.full_name || 'सदस्य'
+  return p?.full_name || p?.full_name_np || 'A member'
 }

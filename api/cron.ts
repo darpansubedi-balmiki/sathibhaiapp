@@ -1,13 +1,18 @@
 // Daily job (Vercel Cron, 8:00 AM Nepal time). Sends reminders and keeps
 // the free Supabase project from pausing for inactivity.
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { admin, activeMembers, idsByRole, npDigits, npName, npRs, once, sendTo } from './_lib.js'
+import { admin, activeMembers, idsByRole, npName, npRs, once, sendTo } from './_lib.js'
 import { adToBS, bsMonthDays, bsMonthName, daysBetween, formatDateTimeBS, monthlyDueDate, todayNepal } from '../src/lib/bs.js'
 import { loanState } from '../src/lib/loanCalc.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // Keep-alive: one tiny database query every day so the free Supabase
+  // project is never paused for inactivity. Runs even if the reminders below
+  // are not configured, and returns no data.
+  const ping = await admin.from('settings').select('id', { head: true, count: 'exact' })
   const secret = process.env.CRON_SECRET
-  if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'unauthorized' })
+  if (!secret) return res.json({ keepAlive: !ping.error, note: 'CRON_SECRET not set, reminders skipped' })
+  if (req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'unauthorized' })
   const log: string[] = []
   try {
     const today = todayNepal()
@@ -24,21 +29,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const d = daysBetween(today, todayNepal(new Date(m.starts_at)))
       if (![3, 1, 0].includes(d)) continue
       if (!(await once(`meeting_reminder:${m.id}:${m.starts_at}:${d}`))) continue
-      const when = d === 0 ? 'आज' : d === 1 ? 'भोलि' : `${npDigits(d)} दिनपछि`
-      await sendTo(all, { title: `📅 ${when} बैठक: ${m.title}`, body: `${formatDateTimeBS(m.starts_at, 'np')} · ${m.location_text}`, url: `/meetings/${m.id}`, tag: `meeting-${m.id}` })
+      const when = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`
+      await sendTo(all, { title: `📅 ${when}: ${m.title}`, body: `${formatDateTimeBS(m.starts_at, 'en')} · ${m.location_text}`, url: `/meetings/${m.id}`, tag: `meeting-${m.id}` })
       log.push(`meeting ${m.id} d-${d}`)
     }
 
     // 2. Secretary: start and end of each Nepali month.
     let secretaries = await idsByRole('secretary')
     if (!secretaries.length) secretaries = await idsByRole('chairman')
-    const monthName = bsMonthName(bs.m, 'np')
+    const monthName = bsMonthName(bs.m, 'en')
     if (bs.d === 1 && (await once(`month_start:${bs.y}-${bs.m}`))) {
-      await sendTo(secretaries, { title: `${monthName} महिना सुरु भयो`, body: `यो महिनाको बैठकको मिति, समय र स्थान तय गरी सूचना दिनुहोस्।`, url: '/meetings/new' })
+      await sendTo(secretaries, { title: `${monthName} has started`, body: `Set this month's meeting date, time and place and notify members.`, url: '/meetings/new' })
       log.push('month start')
     }
     if (bs.d === monthDays - 2 && (await once(`month_end:${bs.y}-${bs.m}`))) {
-      await sendTo(secretaries, { title: `${monthName} महिना सकिँदैछ`, body: `महिना सकिन ३ दिन बाँकी। बैठक भएको छैन भने तय गर्नुहोस्, र अर्को महिनाको बैठक तय गर्नुहोस्।`, url: '/meetings' })
+      await sendTo(secretaries, { title: `${monthName} is ending soon`, body: `3 days left this month. If the meeting hasn't happened, schedule it, and set next month's meeting.`, url: '/meetings' })
       log.push('month end')
     }
 
@@ -50,7 +55,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const { data: paid } = await admin.from('contributions').select('member_id').eq('kind', 'monthly').eq('bs_year', bs.y).eq('bs_month', bs.m)
         const paidSet = new Set((paid ?? []).map((p) => p.member_id))
         const unpaid = all.filter((id) => !paidSet.has(id))
-        await sendTo(unpaid, { title: d === 0 ? 'आज मासिक बचत बुझाउने अन्तिम दिन' : 'मासिक बचत सम्झना', body: `${monthName} को ${npRs(settings.monthly_amount)} ${d === 0 ? 'आज' : '३ दिनभित्र'} बुझाउनुहोस्।${settings.late_fees_enabled ? ` ढिलो भए प्रतिदिन ${npRs(settings.late_fee_per_day)} शुल्क लाग्छ।` : ''}`, url: '/contributions' })
+        await sendTo(unpaid, { title: d === 0 ? 'Monthly savings due today' : 'Monthly savings reminder', body: `Please pay ${npRs(settings.monthly_amount)} for ${monthName} ${d === 0 ? 'today' : 'within 3 days'}.${settings.late_fees_enabled ? ` Late payments cost ${npRs(settings.late_fee_per_day)} per day.` : ''}`, url: '/contributions' })
         log.push(`contrib due d-${d} -> ${unpaid.length}`)
       }
     }
@@ -68,10 +73,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const st = loanState(l, pays ?? [], today)
       const { data: b } = await admin.from('profiles').select('full_name, full_name_np').eq('id', l.member_id).maybeSingle()
       if (d >= 0) {
-        await sendTo([l.member_id], { title: d === 0 ? 'आज ऋण चुक्ता गर्ने अन्तिम दिन' : `ऋणको म्याद ${npDigits(d)} दिन बाँकी`, body: `हालसम्म तिर्नुपर्ने: ${npRs(st.totalDue)}`, url: `/loans/${l.id}` })
+        await sendTo([l.member_id], { title: d === 0 ? 'Loan due today' : `Loan due in ${d} day${d === 1 ? '' : 's'}`, body: `Amount to pay now: ${npRs(st.totalDue)}`, url: `/loans/${l.id}` })
       } else {
-        await sendTo([l.member_id], { title: `ऋणको म्याद ${npDigits(-d)} दिन नाघ्यो`, body: `हर्जाना ब्याज थपिँदैछ। हाल तिर्नुपर्ने: ${npRs(st.totalDue)}`, url: `/loans/${l.id}` })
-        await sendTo(treasurers, { title: 'म्याद नाघेको ऋण', body: `${npName(b)}: ${npDigits(-d)} दिन ढिलो, बाँकी ${npRs(st.totalDue)}`, url: `/loans/${l.id}` })
+        await sendTo([l.member_id], { title: `Loan overdue by ${-d} days`, body: `Penalty interest is being added. Amount to pay now: ${npRs(st.totalDue)}`, url: `/loans/${l.id}` })
+        await sendTo(treasurers, { title: 'Overdue loan', body: `${npName(b)}: ${-d} days late, ${npRs(st.totalDue)} outstanding`, url: `/loans/${l.id}` })
       }
       log.push(`loan ${l.id} d${d}`)
     }
@@ -79,7 +84,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 5. Remind the chairman about sign-ups waiting for approval (once a day).
     const { count } = await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('active', false)
     if ((count ?? 0) > 0 && (await once(`pending_members:${today}`))) {
-      await sendTo(await idsByRole('chairman'), { title: 'नयाँ सदस्य स्वीकृति बाँकी', body: `${npDigits(count!)} जना स्वीकृतिको प्रतीक्षामा।`, url: '/members' })
+      await sendTo(await idsByRole('chairman'), { title: 'New members waiting for approval', body: `${count} waiting for your approval.`, url: '/members' })
       log.push('pending members')
     }
 
