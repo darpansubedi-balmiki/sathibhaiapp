@@ -4,8 +4,9 @@ import { fileUrl, must, notify, shrinkImage, supabase } from '../lib/supabase'
 import { adToBS, bsMonthName, daysBetween, monthlyDueDate, todayNepal } from '../lib/bs'
 import type { Contribution, Fine, PaymentProof } from '../lib/types'
 import { BSDate, Money, useAction } from './ui'
+import { CircleCheck, QrCode, ReceiptText } from 'lucide-react'
 
-/** "My savings" for this month: QR to pay, receipt upload, status, late fee and unpaid fines. */
+/** "What I owe" for this month: QR to pay, receipt upload, status, late fee and unpaid fines. */
 export function PayCard({ myPaid }: { myPaid: Contribution[] }) {
   const T = useT()
   const { me, settings, lang } = useApp()
@@ -36,6 +37,7 @@ export function PayCard({ myPaid }: { myPaid: Contribution[] }) {
   const amount = Number(settings.monthly_amount) + lateFee
   const fineTotal = fines.reduce((a, f) => a + Number(f.amount), 0)
   const month = bsMonthName(m, lang)
+  const owed = (paid || proof?.status === 'pending' ? 0 : amount) + fineTotal
 
   const upload = (file: File) => act.run(async () => {
     const blob = await shrinkImage(file, 1600, 0.85)
@@ -47,24 +49,26 @@ export function PayCard({ myPaid }: { myPaid: Contribution[] }) {
   })
 
   return (
-    <div className="card stack">
-      <h2>{T('My savings', 'मेरो बचत')}</h2>
-      <div className="row between"><span className="muted">{T('Total I have paid', 'मैले जम्मा गरेको')}</span><strong><Money n={total} /></strong></div>
+    <div className="card stack owe">
+      <div className="row between">
+        <h2 style={{ margin: 0 }}>{T('What I owe', 'मैले तिर्नुपर्ने')}</h2>
+        {owed > 0 && <span className="total"><Money n={owed} /></span>}
+      </div>
       {!myPaid.some((c) => c.kind === 'share') && <div className="alert">{T('Share amount not recorded yet', 'शेयर रकम अझै जम्मा भएको छैन')} (<Money n={settings.share_amount} />)</div>}
 
       {paid ? (
-        <div className="alert green">✓ {month} {T('paid', 'को रकम बुझाइयो')}</div>
+        <div className="alert green"><CircleCheck className="i" size={18} aria-hidden="true" /> {month} {T('paid', 'को रकम बुझाइयो')}</div>
       ) : proof?.status === 'pending' ? (
-        <div className="alert green">🧾 {T('Receipt sent. The treasurer will confirm it.', 'रसिद पठाइयो। कोषाध्यक्षले पुष्टि गर्नुहुनेछ।')}</div>
+        <div className="alert green"><ReceiptText className="i" size={18} aria-hidden="true" /> {T('Receipt sent. The treasurer will confirm it.', 'रसिद पठाइयो। कोषाध्यक्षले पुष्टि गर्नुहुनेछ।')}</div>
       ) : (
         <>
           <div className={`alert ${late > 0 ? 'red' : ''}`}>
             {month}: <strong><Money n={settings.monthly_amount} /></strong> {T('due by', 'बुझाउने अन्तिम दिन')} <BSDate iso={due} />
-            {lateFee > 0 && <> · {T('late fee so far', 'हालसम्मको ढिलाइ शुल्क')} <strong><Money n={lateFee} /></strong> ({late} {T('days', 'दिन')})</>}
+            {lateFee > 0 && <> · {T('late fee so far', 'हालसम्मको ढिलाइ शुल्क')} <strong><Money n={lateFee} /></strong> ({late} {late === 1 ? T('day', 'दिन') : T('days', 'दिन')})</>}
           </div>
           {proof?.status === 'rejected' && <div className="alert red small">{T('Your last receipt was not accepted', 'तपाईंको रसिद स्वीकार भएन')}{proof.reject_reason ? `: ${proof.reject_reason}` : ''}</div>}
           {!showQr ? (
-            <button className="btn gold" onClick={() => setShowQr(true)}>📱 {T('Pay with QR', 'QR बाट तिर्नुहोस्')} · <Money n={amount} /></button>
+            <button className="btn gold" onClick={() => setShowQr(true)}><QrCode className="i" size={20} aria-hidden="true" /> {T('Pay with QR', 'QR बाट तिर्नुहोस्')} · <Money n={amount} /></button>
           ) : (
             <div className="card flat stack center">
               {qr ? <img src={qr} alt="Payment QR" style={{ width: '100%', maxWidth: 280, margin: '0 auto', borderRadius: 8 }} /> :
@@ -82,6 +86,7 @@ export function PayCard({ myPaid }: { myPaid: Contribution[] }) {
       )}
       {fineTotal > 0 && <div className="alert red small">{T('Unpaid meeting fines', 'नतिरेको बैठक जरिवाना')}: <strong><Money n={fineTotal} /></strong> ({fines.length})</div>}
       {act.error && <div className="error">{act.error}</div>}
+      <div className="row between small muted"><span>{T('Total I have paid so far', 'मैले हालसम्म जम्मा गरेको')}</span><strong><Money n={total} /></strong></div>
     </div>
   )
 }

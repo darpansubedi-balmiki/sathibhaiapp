@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { MapContainer, TileLayer, CircleMarker, useMap, useMapEvents } from 'react-leaflet'
 import { useT } from '../lib/app'
 import { mapsLink } from './ui'
+import { LocateFixed } from 'lucide-react'
 
 const JHAPA: [number, number] = [26.6, 87.9]
 type LatLng = { lat: number; lng: number }
@@ -44,7 +45,7 @@ export function MapPicker({ value, onChange, editable = true }: { value: LatLng 
         </MapContainer>
       </div>
       <div className="row wrap">
-        {editable && <button type="button" className="btn secondary sm" onClick={locate} disabled={locating}>📍 {locating ? T('Finding…', 'खोज्दै…') : T('Use my current location', 'हालको लोकेसन प्रयोग गर्नुहोस्')}</button>}
+        {editable && <button type="button" className="btn secondary sm" onClick={locate} disabled={locating}><LocateFixed className="i" size={18} aria-hidden="true" /> {locating ? T('Finding…', 'खोज्दै…') : T('Use my current location', 'हालको लोकेसन प्रयोग गर्नुहोस्')}</button>}
         {value && <a className="btn ghost sm" href={mapsLink(value.lat, value.lng)} target="_blank" rel="noreferrer">{T('Open in Google Maps', 'गुगल म्यापमा खोल्नुहोस्')}</a>}
       </div>
       {editable && <div className="muted small">{T('You can also tap the map to move the pin.', 'पिन सार्न नक्सामा थिच्न पनि सक्नुहुन्छ।')}</div>}

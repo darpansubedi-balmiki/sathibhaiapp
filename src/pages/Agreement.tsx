@@ -6,6 +6,7 @@ import { formatBSNumeric, toNpDigits } from '../lib/bs'
 import { amountInNepaliWords } from '../lib/money'
 import type { Loan, MemberPrivate, Profile, Witness } from '../lib/types'
 import { Loading, TopBar } from '../components/ui'
+import { Printer } from 'lucide-react'
 
 /** The group's ऋण सम्झौता तथा कबुलियतनामा पत्र, filled in from the loan. Print or save as PDF. */
 export default function Agreement() {
@@ -36,7 +37,7 @@ export default function Agreement() {
 
   return (
     <>
-      <TopBar title={T('Loan agreement', 'ऋण सम्झौता')} back right={<button onClick={() => window.print()}>🖨 {T('Print / PDF', 'प्रिन्ट / PDF')}</button>} />
+      <TopBar title={T('Loan agreement', 'ऋण सम्झौता')} back right={<button onClick={() => window.print()}><Printer className="i" size={16} aria-hidden="true" /> {T('Print / PDF', 'प्रिन्ट / PDF')}</button>} />
       <div className="page">
         <div className="alert small no-print">{T('Fields from the app are filled in. Blank lines are for handwriting. Use Print → "Save as PDF" to keep a copy.', 'एपमा भएका विवरण भरिएका छन्। खाली ठाउँ हातले भर्नुहोस्। प्रति राख्न Print → "Save as PDF" गर्नुहोस्।')}</div>
         <div className="paper">

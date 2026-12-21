@@ -6,6 +6,7 @@ import { Avatar, Field, useAction } from './ui'
 import { MapPicker } from './MapPicker'
 import { DocUpload } from './DocUpload'
 import { BSDateInput } from './BSDateInput'
+import { House, Lock } from 'lucide-react'
 
 const PUBLIC_FIELDS = ['full_name', 'full_name_np', 'phone', 'father_or_spouse_name', 'permanent_address', 'current_address',
   'emergency_contact_name', 'emergency_contact_phone', 'occupation', 'home_lat', 'home_lng', 'home_saved_at', 'photo_path'] as const
@@ -87,7 +88,7 @@ export function ProfileForm({ member, onDone }: { member: Profile; onDone?: () =
       </div>
 
       <div className="card stack">
-        <h2>🏠 {T('Home location', 'घरको लोकेसन')}</h2>
+        <h2><House className="i" size={20} aria-hidden="true" /> {T('Home location', 'घरको लोकेसन')}</h2>
         <p className="muted small">{T('Stand at your home and press the button to pin it.', 'घरमै बसेर बटन थिच्नुहोस्, घरको पिन सेभ हुन्छ।')}</p>
         <MapPicker
           value={p.home_lat != null && p.home_lng != null ? { lat: p.home_lat, lng: p.home_lng } : null}
@@ -96,7 +97,7 @@ export function ProfileForm({ member, onDone }: { member: Profile; onDone?: () =
       </div>
 
       <div className="card form">
-        <div className="row between"><h2>🔒 {T('Private details', 'गोप्य विवरण')}</h2></div>
+        <div className="row between"><h2><Lock className="i" size={20} aria-hidden="true" /> {T('Private details', 'गोप्य विवरण')}</h2></div>
         <div className="alert green small">{T('Only you and the chairman can see this section.', 'यो भाग तपाईं र संयोजकले मात्र हेर्न सक्नुहुन्छ।')}</div>
         <Field label={T('Date of birth (BS)', 'जन्म मिति (वि.सं.)')}><BSDateInput value={priv.date_of_birth} onChange={(v) => { setSaved(false); setPriv({ ...priv, date_of_birth: v }) }} /></Field>
         <div className="two">

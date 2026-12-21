@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useApp, useRoles, useT } from '../lib/app'
 import { fileUrl, must, notify, shrinkImage, supabase } from '../lib/supabase'
-import { adToBS, bsMonthName, lateFee, recentBSMonths, todayNepal, toNpDigits } from '../lib/bs'
+import { adToBS, bsMonthName, lateFee, monthlyDueDate, recentBSMonths, todayNepal, toNpDigits } from '../lib/bs'
+import { CircleAlert, CircleCheck, CircleDashed, Hourglass, QrCode, ReceiptText } from 'lucide-react'
 import type { Contribution, Fine, Meeting, PaymentProof, Profile } from '../lib/types'
 import { Avatar, BSDate, Empty, Field, Money, TopBar, useAction } from '../components/ui'
 import { memberName } from '../lib/app'
@@ -116,7 +117,8 @@ function MonthView() {
         <div className="stat"><div className="label">{T('Paid this month', 'यो महिना बुझाएका')}</div><div className="value">{lang === 'np' ? toNpDigits(`${paid.length}/${active.length}`) : `${paid.length}/${active.length}`}</div></div>
         <div className="stat"><div className="label">{T('Collected', 'संकलन')}</div><div className="value"><Money n={monthTotal} /></div></div>
       </div>
-      {proofs.length > 0 && <div className="alert">🧾 {proofs.length} {T(proofs.length === 1 ? 'receipt waiting to be checked' : 'receipts waiting to be checked', 'रसिद जाँच गर्न बाँकी')}</div>}
+      <PayGrid active={active} paid={paid} proofs={proofs} late={!!settings && todayNepal() > monthlyDueDate(y, m, settings.due_day_bs)} />
+      {proofs.length > 0 && <div className="alert"><ReceiptText className="i" size={18} aria-hidden="true" /> {proofs.length} {T(proofs.length === 1 ? 'receipt waiting to be checked' : 'receipts waiting to be checked', 'रसिद जाँच गर्न बाँकी')}</div>}
       <div className="muted small">{T('Due by day', 'बुझाउने अन्तिम गते')} {settings?.due_day_bs} · {settings?.late_fees_enabled ? <>{T('late fee', 'ढिलाइ शुल्क')} <Money n={settings?.late_fee_per_day} />/{T('day', 'दिन')}</> : T('late fees off', 'ढिलाइ शुल्क बन्द')}</div>
       <div className="card">
         <div className="list">
@@ -247,7 +249,7 @@ function ProofReview({ proof, member, canAct, onDone }: { proof: PaymentProof; m
   const fee = settings?.late_fees_enabled ? lateFee(proof.bs_year, proof.bs_month, paidOn, settings.due_day_bs, Number(settings.late_fee_per_day)) : 0
   return (
     <div className="card flat stack">
-      <div className="row between small"><strong>🧾 {T('Receipt uploaded', 'रसिद अपलोड गरियो')}</strong><BSDate iso={paidOn} /></div>
+      <div className="row between small"><strong><ReceiptText className="i" size={18} aria-hidden="true" /> {T('Receipt uploaded', 'रसिद अपलोड गरियो')}</strong><BSDate iso={paidOn} /></div>
       {url && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="receipt" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', background: '#f2f2f2', borderRadius: 8 }} /></a>}
       <div className="small">{T('Says paid', 'तिरेको भनिएको')}: <Money n={proof.amount} />{fee > 0 && <> · {T('late fee', 'ढिलाइ शुल्क')} <Money n={fee} /></>}</div>
       {canAct && (
@@ -285,10 +287,10 @@ function QrSettings() {
   const [open, setOpen] = useState(!settings?.payment_qr_path)
   const { busy, error, run } = useAction()
   useEffect(() => { fileUrl('fund-files', settings?.payment_qr_path).then(setUrl) }, [settings?.payment_qr_path])
-  if (!open) return <button className="btn secondary sm" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}>📱 {T('Payment QR', 'भुक्तानी QR')}</button>
+  if (!open) return <button className="btn secondary sm" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}><QrCode className="i" size={18} aria-hidden="true" /> {T('Payment QR', 'भुक्तानी QR')}</button>
   return (
     <div className="card form">
-      <div className="row between"><h2>📱 {T('Payment QR for members', 'सदस्यका लागि भुक्तानी QR')}</h2>{settings?.payment_qr_path && <button className="btn ghost sm" onClick={() => setOpen(false)}>{T('Close', 'बन्द')}</button>}</div>
+      <div className="row between"><h2><QrCode className="i" size={18} aria-hidden="true" /> {T('Payment QR for members', 'सदस्यका लागि भुक्तानी QR')}</h2>{settings?.payment_qr_path && <button className="btn ghost sm" onClick={() => setOpen(false)}>{T('Close', 'बन्द')}</button>}</div>
       {url ? <img src={url} alt="QR" style={{ width: 200, margin: '0 auto', borderRadius: 8 }} /> : <div className="alert small">{T('Upload the fund account QR (eSewa, Khalti, Fonepay or bank) so members can pay from the app.', 'सदस्यहरूले एपबाट तिर्न सकून् भनेर कोषको खाताको QR (eSewa, Khalti, Fonepay वा बैंक) अपलोड गर्नुहोस्।')}</div>}
       <label className="btn secondary sm">
         {busy ? T('Uploading…', 'अपलोड हुँदैछ…') : url ? T('Replace QR', 'QR बदल्नुहोस्') : T('Upload QR image', 'QR फोटो अपलोड')}
@@ -350,5 +352,38 @@ function FinesView() {
       </div>
       {error && <div className="error">{error}</div>}
     </>
+  )
+}
+
+/** One tile per member for the month, with a symbol and a word as well as colour. */
+function PayGrid({ active, paid, proofs, late }: { active: Profile[]; paid: Contribution[]; proofs: PaymentProof[]; late: boolean }) {
+  const T = useT()
+  const { lang } = useApp()
+  const kinds = {
+    paid: { Icon: CircleCheck, label: T('Paid', 'बुझायो') },
+    check: { Icon: Hourglass, label: T('Checking', 'जाँच हुँदै') },
+    late: { Icon: CircleAlert, label: T('Late', 'ढिला') },
+    due: { Icon: CircleDashed, label: T('Not yet', 'बाँकी') },
+  }
+  const status = (id: string): keyof typeof kinds =>
+    paid.some((c) => c.member_id === id) ? 'paid' : proofs.some((p) => p.member_id === id) ? 'check' : late ? 'late' : 'due'
+  const list = active.map((p) => ({ p, st: status(p.id) }))
+  const order = { late: 0, check: 1, due: 2, paid: 3 }
+  list.sort((a, b) => order[a.st] - order[b.st])
+  return (
+    <div className="card stack">
+      <div className="paygrid">
+        {list.map(({ p, st }) => {
+          const { Icon, label } = kinds[st]
+          const name = ((lang === 'np' && p.full_name_np) || p.full_name || '').split(' ')[0]
+          return (
+            <div key={p.id} className={`cell ${st}`} title={`${p.full_name}: ${label}`}>
+              <span className="nm">{name}</span>
+              <span className="st"><Icon size={15} aria-hidden="true" />{label}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }

@@ -3,15 +3,18 @@ import { Link } from 'react-router-dom'
 import { roleName, useApp, useRoles, useT } from '../lib/app'
 import { supabase } from '../lib/supabase'
 import { Avatar } from '../components/ui'
+import { useTodo } from '../lib/todo'
+import { Bell, Megaphone, ReceiptText, Settings, UserRound } from 'lucide-react'
 
 export default function More() {
   const T = useT()
   const { me, lang, setLang } = useApp()
   const roles = useRoles()
+  const todo = useTodo()
   const [unread, setUnread] = useState(0)
   useEffect(() => { supabase.from('inbox').select('id', { count: 'exact', head: true }).eq('read', false).then(({ count }) => setUnread(count ?? 0)) }, [])
-  const item = (to: string, ico: string, label: string, extra?: React.ReactNode) => (
-    <Link to={to} className="row" style={{ color: 'inherit' }}><span style={{ fontSize: 20, width: 28 }}>{ico}</span><span className="grow">{label}</span>{extra}<span className="muted">›</span></Link>
+  const item = (to: string, ico: React.ReactNode, label: string, extra?: React.ReactNode) => (
+    <Link to={to} className="row" style={{ color: 'inherit' }}><span style={{ width: 28, display: 'grid', placeItems: 'center', color: 'var(--green-2)' }}>{ico}</span><span className="grow">{label}</span>{extra}<span className="muted">›</span></Link>
   )
   return (
     <>
@@ -23,11 +26,11 @@ export default function More() {
           <span className="muted">›</span>
         </Link>
         <div className="card list">
-          {item('/inbox', '🔔', T('Notifications', 'नोटिफिकेसन'), unread ? <span className="badge red">{unread}</span> : null)}
-          {item('/notices', '📢', T('Notices', 'सूचनाहरू'))}
-          {item('/contributions', '🧾', roles.canMoney ? T('Record payments', 'भुक्तानी दर्ता') : T('My payments', 'मेरो भुक्तानी'))}
-          {item('/profile', '👤', T('My profile & documents', 'मेरो प्रोफाइल र कागजात'))}
-          {roles.isChairman && item('/settings', '⚙️', T('Fund settings', 'कोष सेटिङ'))}
+          {item('/inbox', <Bell size={22} aria-hidden="true" />, T('Notifications', 'नोटिफिकेसन'), unread ? <span className="badge red">{unread}</span> : null)}
+          {item('/notices', <Megaphone size={22} aria-hidden="true" />, T('Notices', 'सूचनाहरू'))}
+          {item('/contributions', <ReceiptText size={22} aria-hidden="true" />, roles.canMoney ? T('Record payments', 'भुक्तानी दर्ता') : T('My payments', 'मेरो भुक्तानी'), todo.receipts ? <span className="badge red">{todo.receipts}</span> : null)}
+          {item('/profile', <UserRound size={22} aria-hidden="true" />, T('My profile & documents', 'मेरो प्रोफाइल र कागजात'))}
+          {roles.isChairman && item('/settings', <Settings size={22} aria-hidden="true" />, T('Fund settings', 'कोष सेटिङ'))}
         </div>
         <div className="card row between">
           <span>{T('Language', 'भाषा')}</span>

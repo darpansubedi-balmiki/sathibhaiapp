@@ -7,6 +7,7 @@ import type { Meeting, Rsvp } from '../lib/types'
 import { Avatar, Field, Loading, Money, TopBar, useAction } from '../components/ui'
 import { MapPicker } from '../components/MapPicker'
 import { MeetingStatus } from './Meetings'
+import { CalendarDays, MapPin } from 'lucide-react'
 
 type Att = { member_id: string; status: 'present' | 'absent' | 'absent_informed' }
 
@@ -66,8 +67,8 @@ export default function MeetingDetail() {
       <div className="page">
         <div className="card stack">
           <div className="row between"><h2 style={{ margin: 0 }}>{m.title}</h2><MeetingStatus m={m} /></div>
-          <div>🗓 {formatDateTimeBS(m.starts_at, lang)}</div>
-          <div>📍 {m.location_text}</div>
+          <div><CalendarDays className="i" size={18} aria-hidden="true" /> {formatDateTimeBS(m.starts_at, lang)}</div>
+          <div><MapPin className="i" size={18} aria-hidden="true" /> {m.location_text}</div>
           {m.agenda && <div className="pre small"><span className="muted">{T('Agenda', 'छलफलका विषय')}:</span>{'\n'}{m.agenda}</div>}
           <div className="muted small">{T('Set by', 'तय गर्ने')}: {memberName(members, m.created_by, lang)}{m.approved_by && <> · {T('approved by', 'स्वीकृत')}: {memberName(members, m.approved_by, lang)}</>}</div>
         </div>

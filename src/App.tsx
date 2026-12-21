@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useApp, useT } from './lib/app'
-import { configured, supabase } from './lib/supabase'
+import { configured } from './lib/supabase'
 import { Loading } from './components/ui'
+import { useTodo } from './lib/todo'
+import { CalendarDays, HandCoins, House, Menu, Users, type LucideIcon } from 'lucide-react'
 import Login from './pages/Login'
 import Pending from './pages/Pending'
 import Home from './pages/Home'
@@ -24,26 +25,21 @@ import ResetPassword from './pages/ResetPassword'
 
 function Tabs() {
   const T = useT()
-  const { me } = useApp()
-  const [unread, setUnread] = useState(0)
-  const loc = useLocation()
-  useEffect(() => {
-    if (!me) return
-    supabase.from('inbox').select('id', { count: 'exact', head: true }).eq('read', false)
-      .then(({ count }) => setUnread(count ?? 0))
-  }, [me, loc.pathname])
-  const tab = (to: string, ico: string, label: string, dot?: number) => (
-    <NavLink to={to} end={to === '/'}>
-      <span className="ico">{ico}</span>{label}{dot ? <span className="dot">{dot}</span> : null}
+  const todo = useTodo()
+  const tab = (to: string, Icon: LucideIcon, label: string, dot = 0, what = '') => (
+    <NavLink to={to} end={to === '/'} aria-label={dot ? `${label}, ${dot} ${what}` : label}>
+      <Icon className="ico" size={22} strokeWidth={2} aria-hidden="true" />{label}
+      {dot > 0 && <span className="dot" aria-hidden="true">{dot > 9 ? '9+' : dot}</span>}
     </NavLink>
   )
+  const waiting = T('waiting for you', 'बाँकी')
   return (
     <nav className="tabs">
-      {tab('/', '🏠', T('Home', 'गृह'))}
-      {tab('/loans', '💰', T('Loans', 'ऋण'))}
-      {tab('/meetings', '📅', T('Meetings', 'बैठक'))}
-      {tab('/members', '👥', T('Members', 'सदस्य'))}
-      {tab('/more', '☰', T('More', 'थप'), unread)}
+      {tab('/', House, T('Home', 'गृह'))}
+      {tab('/loans', HandCoins, T('Loans', 'ऋण'), todo.loans, waiting)}
+      {tab('/meetings', CalendarDays, T('Meetings', 'बैठक'), todo.meetings + todo.minutes + todo.rsvp, waiting)}
+      {tab('/members', Users, T('Members', 'सदस्य'), todo.members, waiting)}
+      {tab('/more', Menu, T('More', 'थप'), todo.unread + todo.receipts, waiting)}
     </nav>
   )
 }

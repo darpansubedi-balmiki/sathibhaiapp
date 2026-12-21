@@ -7,6 +7,7 @@ import { loanState, splitPayment } from '../lib/loanCalc'
 import type { Loan, LoanPayment, LoanStatus, Witness } from '../lib/types'
 import { BSDate, Field, Loading, LoanStatusBadge, Money, TopBar, useAction } from '../components/ui'
 import { BSDateInput } from '../components/BSDateInput'
+import { Banknote, FileText } from 'lucide-react'
 
 const ORDER: LoanStatus[] = ['requested', 'treasurer_ok', 'approved', 'disbursed', 'repaid']
 
@@ -100,7 +101,7 @@ export default function LoanDetail() {
           <SecurityCard loan={loan} editable={roles.canMoney && loan.status === 'approved'} onSaved={load} />
         )}
         {['approved', 'disbursed', 'repaid'].includes(loan.status) && (isMine || roles.isOfficer) && (
-          <Link to={`/loans/${loan.id}/agreement`} className="btn secondary block">📄 {T('Loan agreement (कबुलियतनामा) – print', 'ऋण सम्झौता तथा कबुलियतनामा – प्रिन्ट')}</Link>
+          <Link to={`/loans/${loan.id}/agreement`} className="btn secondary block"><FileText className="i" size={18} aria-hidden="true" /> {T('Loan agreement (कबुलियतनामा) – print', 'ऋण सम्झौता तथा कबुलियतनामा – प्रिन्ट')}</Link>
         )}
         {loan.status === 'approved' && roles.canMoney && <DisburseCard loan={loan} onDone={load} />}
         {loan.status === 'approved' && !roles.canMoney && isMine && <div className="alert small">{T('Approved. Meet the treasurer with your cheque, citizenship copy and 2 witnesses to collect the money.', 'स्वीकृत भयो। चेक, नागरिकताको प्रतिलिपि र २ जना साक्षी लिएर कोषाध्यक्षलाई भेट्नुहोस्।')}</div>}
@@ -218,7 +219,7 @@ function DisburseCard({ loan, onDone }: { loan: Loan; onDone: () => void }) {
         must(await supabase.from('loans').update({ status: 'disbursed', disbursed_on: on }).eq('id', loan.id))
         await notify('loan_disbursed', loan.id)
         onDone()
-      })}>💸 {T('Money handed over', 'रकम दिइयो')}</button>
+      })}><Banknote className="i" size={18} aria-hidden="true" /> {T('Money handed over', 'रकम दिइयो')}</button>
     </div>
   )
 }

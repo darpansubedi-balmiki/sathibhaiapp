@@ -4,6 +4,7 @@ import type { AttendanceStat } from '../lib/types'
 import { useApp, useRoles, useT } from '../lib/app'
 import { toNpDigits } from '../lib/bs'
 import { MemberRow, TopBar } from '../components/ui'
+import { CalendarCheck, Phone } from 'lucide-react'
 
 export default function Members() {
   const T = useT()
@@ -35,8 +36,8 @@ export default function Members() {
           <div className="list">
             {shown.map((m) => (
               <MemberRow key={m.id} p={m} right={<>
-                {(() => { const st = stats.find((x) => x.member_id === m.id); return st && st.held > 0 ? <span className="badge grey" title={T('Meetings attended', 'उपस्थित बैठक')}>📅 {n(st.attended)}/{n(st.held)}</span> : null })()}
-                {m.phone ? <a href={`tel:${m.phone}`} className="btn secondary sm" onClick={(e) => e.stopPropagation()}>📞</a> : null}
+                {(() => { const st = stats.find((x) => x.member_id === m.id); return st && st.held > 0 ? <span className="badge grey" title={T('Meetings attended', 'उपस्थित बैठक')}><CalendarCheck className="i" size={14} aria-hidden="true" /> {n(st.attended)}/{n(st.held)}</span> : null })()}
+                {m.phone ? <a href={`tel:${m.phone}`} className="btn secondary sm" onClick={(e) => e.stopPropagation()} aria-label={T('Call', 'फोन')}><Phone className="i" size={18} aria-hidden="true" /></a> : null}
               </>} />
             ))}
           </div>

@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { formatDateTimeBS } from '../lib/bs'
 import type { Meeting } from '../lib/types'
 import { Empty, TopBar } from '../components/ui'
+import { CalendarDays, MapPin } from 'lucide-react'
 
 export function MeetingStatus({ m }: { m: Meeting }) {
   const T = useT()
@@ -31,8 +32,8 @@ export default function Meetings() {
   const item = (m: Meeting) => (
     <Link key={m.id} to={`/meetings/${m.id}`} className="stack" style={{ color: 'inherit', gap: 2 }}>
       <div className="row between"><strong className="ellipsis">{m.title}</strong><MeetingStatus m={m} /></div>
-      <div className="small">🗓 {formatDateTimeBS(m.starts_at, lang)}</div>
-      <div className="small muted ellipsis">📍 {m.location_text}</div>
+      <div className="small"><CalendarDays className="i" size={16} aria-hidden="true" /> {formatDateTimeBS(m.starts_at, lang)}</div>
+      <div className="small muted ellipsis"><MapPin className="i" size={16} aria-hidden="true" /> {m.location_text}</div>
       {m.minutes_status === 'submitted' && roles.isChairman && <span className="badge gold">{T('Minutes to approve', 'माइन्युट स्वीकृत गर्न बाँकी')}</span>}
     </Link>
   )

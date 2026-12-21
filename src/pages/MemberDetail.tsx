@@ -9,6 +9,7 @@ import { MapPicker } from '../components/MapPicker'
 import { DocUpload } from '../components/DocUpload'
 import { ProfileForm } from '../components/ProfileForm'
 import { BSDateInput } from '../components/BSDateInput'
+import { House, Lock, Mail, Phone } from 'lucide-react'
 
 export default function MemberDetail() {
   const { id } = useParams()
@@ -62,8 +63,8 @@ export default function MemberDetail() {
           {m.full_name_np && <div className="muted">{m.full_name_np}</div>}
           <div className="row" style={{ justifyContent: 'center' }}><RoleBadge p={m} />{!m.active && <span className="badge red">{T('Not approved yet', 'स्वीकृत भएको छैन')}</span>}</div>
           <div className="row" style={{ justifyContent: 'center' }}>
-            {m.phone && <a className="btn secondary sm" href={`tel:${m.phone}`}>📞 {m.phone}</a>}
-            {m.email && <a className="btn ghost sm" href={`mailto:${m.email}`}>✉️</a>}
+            {m.phone && <a className="btn secondary sm" href={`tel:${m.phone}`}><Phone className="i" size={18} aria-hidden="true" /> {m.phone}</a>}
+            {m.email && <a className="btn ghost sm" href={`mailto:${m.email}`} aria-label="Email"><Mail className="i" size={18} aria-hidden="true" /></a>}
           </div>
         </div>
 
@@ -101,7 +102,7 @@ export default function MemberDetail() {
 
         {m.home_lat != null && m.home_lng != null && (
           <div className="card stack">
-            <h2>🏠 {T('Home', 'घर')}</h2>
+            <h2><House className="i" size={20} aria-hidden="true" /> {T('Home', 'घर')}</h2>
             <MapPicker value={{ lat: m.home_lat, lng: m.home_lng }} editable={false} />
             {m.home_saved_at && <div className="muted small">{T('Pinned on', 'पिन गरिएको')} {formatBS(m.home_saved_at.slice(0, 10), lang)}</div>}
           </div>
@@ -109,7 +110,7 @@ export default function MemberDetail() {
 
         {priv && (
           <div className="card stack">
-            <h2>🔒 {T('Private details', 'गोप्य विवरण')}</h2>
+            <h2><Lock className="i" size={20} aria-hidden="true" /> {T('Private details', 'गोप्य विवरण')}</h2>
             <div className="muted small">{T('Visible only to this member and the chairman.', 'यो सदस्य र संयोजकले मात्र देख्न सक्छन्।')}</div>
             <div className="list">
               <Row k={T('Date of birth', 'जन्म मिति')} v={formatBS(priv.date_of_birth, lang)} />
