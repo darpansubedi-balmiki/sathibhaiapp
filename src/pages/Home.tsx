@@ -18,7 +18,7 @@ export default function Home() {
   const [loan, setLoan] = useState<{ loan: Loan; pays: LoanPayment[] } | null>(null)
   const [meeting, setMeeting] = useState<Meeting | null>(null)
   const [notices, setNotices] = useState<Notice[]>([])
-  const [todo, setTodo] = useState<{ loans: number; meetings: number; minutes: number; members: number }>({ loans: 0, meetings: 0, minutes: 0, members: 0 })
+  const [todo, setTodo] = useState<{ loans: number; meetings: number; minutes: number; members: number; receipts: number }>({ loans: 0, meetings: 0, minutes: 0, members: 0, receipts: 0 })
   const [push, setPush] = useState<PushStatus | null>(null)
   const [share, setShare] = useState<{ mine: number; all: number; members: number } | null>(null)
   const pushAct = useAction()
@@ -45,15 +45,16 @@ export default function Home() {
     if (!roles.isOfficer) return
     ;(async () => {
       const loanStates = roles.isChairman ? ['treasurer_ok'] : roles.isTreasurer ? ['requested', 'approved'] : []
-      const [l, m, mi, mem] = await Promise.all([
+      const [l, m, mi, mem, rc] = await Promise.all([
         loanStates.length ? supabase.from('loans').select('id', { count: 'exact', head: true }).in('status', loanStates) : Promise.resolve({ count: 0 }),
         roles.isChairman ? supabase.from('meetings').select('id', { count: 'exact', head: true }).eq('status', 'proposed') : Promise.resolve({ count: 0 }),
         roles.isChairman ? supabase.from('meetings').select('id', { count: 'exact', head: true }).eq('minutes_status', 'submitted') : Promise.resolve({ count: 0 }),
         roles.isChairman ? supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('active', false) : Promise.resolve({ count: 0 }),
+        roles.canMoney ? supabase.from('payment_proofs').select('id', { count: 'exact', head: true }).eq('status', 'pending') : Promise.resolve({ count: 0 }),
       ])
-      setTodo({ loans: l.count ?? 0, meetings: m.count ?? 0, minutes: mi.count ?? 0, members: mem.count ?? 0 })
+      setTodo({ loans: l.count ?? 0, meetings: m.count ?? 0, minutes: mi.count ?? 0, members: mem.count ?? 0, receipts: rc.count ?? 0 })
     })()
-  }, [roles.isOfficer, roles.isChairman, roles.isTreasurer])
+  }, [roles.isOfficer, roles.isChairman, roles.isTreasurer, roles.canMoney])
 
   const collected = sum ? Number(sum.shares) + Number(sum.monthly) + Number(sum.late_fees) + Number(sum.interest_earned) + Number(sum.penalty_earned) + Number(sum.other_income) + Number(sum.fines ?? 0) : 0
   const outstanding = sum ? Number(sum.lent_total) - Number(sum.principal_repaid) : 0
@@ -82,12 +83,13 @@ export default function Home() {
           <div className="stat"><div className="label">{T('Share capital', 'शेयर पूँजी')}</div><div className="value"><Money n={sum?.shares} /></div></div>
         </div>
 
-        {roles.isOfficer && (todo.loans + todo.meetings + todo.minutes + todo.members > 0) && (
+        {roles.isOfficer && (todo.loans + todo.meetings + todo.minutes + todo.members + todo.receipts > 0) && (
           <div className="card stack">
             <h2>{T('Needs your action', 'तपाईंको काम बाँकी')}</h2>
-            {todo.members > 0 && <Link to="/members" className="alert">👤 {n(todo.members)} {T('new member(s) waiting for approval', 'नयाँ सदस्य स्वीकृतिको प्रतीक्षामा')}</Link>}
-            {todo.loans > 0 && <Link to="/loans" className="alert">💰 {n(todo.loans)} {T('loan(s) waiting for you', 'ऋण तपाईंको निर्णय पर्खिरहेको')}</Link>}
-            {todo.meetings > 0 && <Link to="/meetings" className="alert">📅 {n(todo.meetings)} {T('meeting(s) to approve', 'बैठक स्वीकृत गर्न बाँकी')}</Link>}
+            {todo.members > 0 && <Link to="/members" className="alert">👤 {n(todo.members)} {T(todo.members === 1 ? 'new member waiting for approval' : 'new members waiting for approval', 'नयाँ सदस्य स्वीकृतिको प्रतीक्षामा')}</Link>}
+            {todo.loans > 0 && <Link to="/loans" className="alert">💰 {n(todo.loans)} {T(todo.loans === 1 ? 'loan waiting for you' : 'loans waiting for you', 'ऋण तपाईंको निर्णय पर्खिरहेको')}</Link>}
+            {todo.meetings > 0 && <Link to="/meetings" className="alert">📅 {n(todo.meetings)} {T(todo.meetings === 1 ? 'meeting to approve' : 'meetings to approve', 'बैठक स्वीकृत गर्न बाँकी')}</Link>}
+            {todo.receipts > 0 && <Link to="/contributions" className="alert">🧾 {n(todo.receipts)} {T(todo.receipts === 1 ? 'payment receipt to check' : 'payment receipts to check', 'भुक्तानी रसिद जाँच गर्न बाँकी')}</Link>}
             {todo.minutes > 0 && <Link to="/meetings" className="alert">📝 {n(todo.minutes)} {T('minutes to approve', 'माइन्युट स्वीकृत गर्न बाँकी')}</Link>}
           </div>
         )}

@@ -116,7 +116,7 @@ function MonthView() {
         <div className="stat"><div className="label">{T('Paid this month', 'यो महिना बुझाएका')}</div><div className="value">{lang === 'np' ? toNpDigits(`${paid.length}/${active.length}`) : `${paid.length}/${active.length}`}</div></div>
         <div className="stat"><div className="label">{T('Collected', 'संकलन')}</div><div className="value"><Money n={monthTotal} /></div></div>
       </div>
-      {proofs.length > 0 && <div className="alert">🧾 {proofs.length} {T('receipt(s) waiting to be checked', 'रसिद जाँच गर्न बाँकी')}</div>}
+      {proofs.length > 0 && <div className="alert">🧾 {proofs.length} {T(proofs.length === 1 ? 'receipt waiting to be checked' : 'receipts waiting to be checked', 'रसिद जाँच गर्न बाँकी')}</div>}
       <div className="muted small">{T('Due by day', 'बुझाउने अन्तिम गते')} {settings?.due_day_bs} · {settings?.late_fees_enabled ? <>{T('late fee', 'ढिलाइ शुल्क')} <Money n={settings?.late_fee_per_day} />/{T('day', 'दिन')}</> : T('late fees off', 'ढिलाइ शुल्क बन्द')}</div>
       <div className="card">
         <div className="list">

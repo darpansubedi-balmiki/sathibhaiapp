@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adToBS, bsToAD, bsMonthDays, formatBS, lateFee, todayNepal, recentBSMonths } from './bs'
+import { adToBS, bsToAD, bsMonthDays, formatBS, lateFee, todayNepal, recentBSMonths, monthlyDueDate, addDays } from './bs'
 import { amountInNepaliWords, rs } from './money'
 import { loanState, splitPayment } from './loanCalc'
 import { cleanSupabaseUrl } from './supabase'
@@ -73,5 +73,50 @@ describe('loan interest', () => {
   it('splits a payment penalty -> interest -> principal', () => {
     const s = loanState(loan, [], '2027-03-31')
     expect(splitPayment(50000, s)).toEqual({ penalty_part: 3000, interest_part: 36000, principal_part: 11000, extra: 0 })
+  })
+})
+
+describe('money edge cases (review)', () => {
+  const loan = { amount: 100000, interest_pct_per_month: 9, penalty_pct_per_month: 3, disbursed_on: '2026-01-01', due_on: '2026-04-01' }
+  it('no interest when repaid on the disbursal day', () => {
+    const s = loanState(loan, [{ paid_on: '2026-01-01', principal_part: 100000, interest_part: 0, penalty_part: 0 }], '2026-02-01')
+    expect(s.totalDue).toBe(0)
+    expect(s.interestAccrued).toBe(0)
+  })
+  it('interest after a part payment runs on the smaller principal', () => {
+    // 30 days on 1 lakh = 9000, then 30 days on 50,000 = 4500
+    const s = loanState(loan, [{ paid_on: '2026-01-31', principal_part: 50000, interest_part: 9000, penalty_part: 0 }], '2026-03-02')
+    expect(s.principalOutstanding).toBe(50000)
+    expect(s.interestDue).toBe(4500)
+    expect(s.penaltyDue).toBe(0)
+  })
+  it('penalty only counts days after the due date', () => {
+    const s = loanState(loan, [], '2026-04-11') // 10 days late
+    expect(s.daysOverdue).toBe(10)
+    expect(s.penaltyDue).toBe(1000) // 1 lakh x 3%/30 x 10
+  })
+  it('nothing is overdue once the principal is repaid', () => {
+    const s = loanState(loan, [{ paid_on: '2026-03-01', principal_part: 100000, interest_part: 17700, penalty_part: 0 }], '2026-06-01')
+    expect(s.daysOverdue).toBe(0)
+    expect(s.penaltyDue).toBe(0)
+  })
+  it('split pays penalty, then interest, then principal, and reports change', () => {
+    const s = loanState(loan, [], '2026-04-11')
+    const sp = splitPayment(s.totalDue + 500, s)
+    expect(sp.penalty_part).toBe(s.penaltyDue)
+    expect(sp.interest_part).toBe(s.interestDue)
+    expect(sp.principal_part).toBe(100000)
+    expect(sp.extra).toBe(500)
+  })
+  it('late fee: none on or before the 5th, Rs 50 per day after', () => {
+    const due = monthlyDueDate(2083, 9, 5)
+    expect(lateFee(2083, 9, due, 5, 50)).toBe(0)
+    expect(lateFee(2083, 9, addDays(due, -20), 5, 50)).toBe(0)
+    expect(lateFee(2083, 9, addDays(due, 1), 5, 50)).toBe(50)
+    expect(lateFee(2083, 9, addDays(due, 31), 5, 50)).toBe(1550)
+  })
+  it('late fee across the year end (Chaitra to next Baisakh)', () => {
+    const due = monthlyDueDate(2083, 12, 5)
+    expect(lateFee(2083, 12, addDays(due, 40), 5, 50)).toBe(2000)
   })
 })
