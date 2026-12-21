@@ -59,6 +59,7 @@ export type Settings = {
   meeting_absence_fine: number
   payment_qr_path: string | null
   payment_instructions: string | null
+  chairman_email: string | null
 }
 
 export type PaymentProof = {

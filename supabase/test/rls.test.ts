@@ -242,3 +242,21 @@ describe('due day, receipts, RSVP and meeting fines', () => {
     expect(Number((await as(ids.ram, `select fund_summary() as s`))[0].s.fines)).toBe(100)
   })
 })
+
+describe('designated chairman email', () => {
+  it('signing up with the chairman email gives the chairman portal; other emails do not', async () => {
+    await admin(`update settings set chairman_email = 'Madan@Example.com' where id = 1`)
+    await admin(`insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000a1', 'x@x.np', '{"full_name":"Madan Fake"}')`)
+    await admin(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a2', 'madan@example.com')`)
+    const rows = await admin(`select id, role, active from profiles where id in ('00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-0000000000a2') order by id`)
+    expect(rows[0]).toMatchObject({ role: 'member', active: false })
+    expect(rows[1]).toMatchObject({ role: 'chairman', active: true })
+  })
+  it('setting the email promotes an existing account', async () => {
+    await admin(`update settings set chairman_email = 'sita@x.np' where id = 1`)
+    expect((await admin(`select role from profiles where id = $1`, [ids.sita]))[0].role).toBe('chairman')
+  })
+  it('only the chairman can change it', async () => {
+    await expect(as(ids.treas, `update settings set chairman_email = 'treas@x.np' where id = 1`)).rejects.toThrow(/chairman/)
+  })
+})

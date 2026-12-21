@@ -18,8 +18,8 @@ export default function SettingsPage() {
     <>
       <TopBar title={T('Fund settings', 'कोष सेटिङ')} back />
       <form className="page" onSubmit={(e) => { e.preventDefault(); run(async () => {
-        const { fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, meeting_absence_fine } = s
-        must(await supabase.from('settings').update({ fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, meeting_absence_fine, updated_at: new Date().toISOString() }).eq('id', 1))
+        const { fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, meeting_absence_fine, chairman_email } = s
+        must(await supabase.from('settings').update({ fund_name, share_amount, monthly_amount, late_fee_per_day, due_day_bs, late_fees_enabled, loan_min, loan_max, interest_pct_per_month, penalty_pct_per_month, loan_term_months, min_witnesses, profit_split, meeting_absence_fine, chairman_email: chairman_email?.trim() || null, updated_at: new Date().toISOString() }).eq('id', 1))
         await reload(); setOk(true)
       }) }}>
         <div className="card form">
@@ -49,6 +49,11 @@ export default function SettingsPage() {
             <Field label={T('Witnesses needed', 'आवश्यक साक्षी')}><input type="number" min={0} value={s.min_witnesses} onChange={num('min_witnesses')} /></Field>
           </div>
           <div className="muted small">{T('Changes apply to new loans only. Existing loans keep their rates.', 'परिवर्तन नयाँ ऋणमा मात्र लागू हुन्छ।')}</div>
+        </div>
+        <div className="card form">
+          <h2>{T('Chairman account', 'संयोजकको खाता')}</h2>
+          <Field label={T('Email that always gets the chairman portal', 'संयोजक पोर्टल पाउने इमेल')}><input type="email" value={s.chairman_email ?? ''} onChange={(e) => { setOk(false); setS({ ...s, chairman_email: e.target.value }) }} /></Field>
+          <div className="muted small">{T('Whoever signs up with this email becomes chairman automatically. You can give roles to everyone else from their member page.', 'यो इमेलबाट खाता खोल्ने व्यक्ति स्वतः संयोजक हुनेछन्। अरूको पद सदस्य पेजबाट दिन सकिन्छ।')}</div>
         </div>
         <div className="card form">
           <h2>{T('Meetings', 'बैठक')}</h2>
