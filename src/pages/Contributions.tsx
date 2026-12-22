@@ -104,7 +104,7 @@ function MonthView() {
   const active = members.filter((x) => x.active)
   const paid = rows.filter((r) => r.kind === 'monthly')
   const monthTotal = paid.reduce((a, r) => a + Number(r.amount) + Number(r.late_fee), 0)
-  const options = recentBSMonths(now, 24)
+  const options = recentBSMonths(now, 84)
 
   return (
     <>
@@ -180,7 +180,7 @@ function RecordForm({ member, kind, y, m, onClose, onSaved }: { member: Profile;
       onSaved()
     }) }}>
       <strong>{kind === 'share' ? T('Share payment', 'शेयर रकम') : T('Monthly payment', 'मासिक रकम')}</strong>
-      <Field label={T('Paid on (BS)', 'बुझाएको मिति (वि.सं.)')}><BSDateInput value={paidOn} onChange={(v) => v && setPaidOn(v)} minYear={2080} /></Field>
+      <Field label={T('Paid on (BS)', 'बुझाएको मिति (वि.सं.)')}><BSDateInput value={paidOn} onChange={(v) => v && setPaidOn(v)} minYear={2070} /></Field>
       <div className="two">
         <Field label={T('Amount', 'रकम')}><input type="number" inputMode="numeric" min={0} value={amount} onChange={(e) => setAmount(Number(e.target.value))} /></Field>
         {kind === 'monthly' && <Field label={T('Late fee', 'ढिलाइ शुल्क')}><input type="number" inputMode="numeric" min={0} value={feeVal} onChange={(e) => setFee(Number(e.target.value))} /></Field>}
@@ -217,7 +217,7 @@ function LedgerView() {
             <button type="button" className={kind === 'income' ? 'on' : ''} onClick={() => setKind('income')}>{T('Other income', 'अन्य आम्दानी')}</button>
           </div>
           <Field label={T('Amount', 'रकम')}><input required type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-          <Field label={T('Date (BS)', 'मिति')}><BSDateInput value={on} onChange={(v) => v && setOn(v)} minYear={2080} /></Field>
+          <Field label={T('Date (BS)', 'मिति')}><BSDateInput value={on} onChange={(v) => v && setOn(v)} minYear={2070} /></Field>
           <Field label={T('Description', 'विवरण')}><input required value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={T('e.g. bank charge, stationery', 'जस्तै: बैंक शुल्क, स्टेसनरी')} /></Field>
           {error && <div className="error">{error}</div>}
           <button className="btn" disabled={busy}>{T('Add', 'थप्नुहोस्')}</button>

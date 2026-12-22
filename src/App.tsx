@@ -22,6 +22,8 @@ import Inbox from './pages/Inbox'
 import More from './pages/More'
 import SettingsPage from './pages/Settings'
 import ResetPassword from './pages/ResetPassword'
+import PastLoan from './pages/PastLoan'
+import Report from './pages/Report'
 
 function Tabs() {
   const T = useT()
@@ -88,6 +90,9 @@ export default function App() {
           <Route path="/loans" element={<Loans />} />
           <Route path="/loans/:id" element={<LoanDetail />} />
           <Route path="/loans/:id/agreement" element={<Agreement />} />
+          <Route path="/loans/past/new" element={<PastLoan />} />
+          <Route path="/loans/:id/edit" element={<PastLoan />} />
+          <Route path="/report" element={<Report />} />
           <Route path="/meetings" element={<Meetings />} />
           <Route path="/meetings/new" element={<MeetingEdit />} />
           <Route path="/meetings/:id" element={<MeetingDetail />} />

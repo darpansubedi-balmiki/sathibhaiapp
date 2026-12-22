@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApp, useT } from '../lib/app'
+import { useApp, useRoles, useT } from '../lib/app'
 import { supabase } from '../lib/supabase'
 import { formatDateTimeBS, todayNepal, toNpDigits, daysBetween } from '../lib/bs'
 import { loanState } from '../lib/loanCalc'
@@ -14,6 +14,7 @@ import type { Contribution, Loan, LoanPayment, Meeting, Notice, Summary } from '
 export default function Home() {
   const T = useT()
   const { me, lang, settings } = useApp()
+  const roles = useRoles()
   const [sum, setSum] = useState<Summary | null>(null)
   const [myPaid, setMyPaid] = useState<Contribution[]>([])
   const [loan, setLoan] = useState<{ loan: Loan; pays: LoanPayment[] } | null>(null)
@@ -95,6 +96,7 @@ export default function Home() {
             <span className="muted">{T('Members', 'सदस्य')}: {n(sum?.members ?? 0)}</span>
             <span className="muted">{T('Interest earned', 'ब्याज आम्दानी')}: <Money n={Number(sum?.interest_earned ?? 0) + Number(sum?.penalty_earned ?? 0)} /></span>
           </div>
+          {roles.canMoney && <Link to="/report" className="small" style={{ color: '#fff', textDecoration: 'underline' }}>{T('Full fund report', 'पूरा कोष प्रतिवेदन')} →</Link>}
         </div>
 
         <div className="grid2">

@@ -285,3 +285,45 @@ describe('designated chairman email', () => {
     await expect(as(ids.treas, `update settings set chairman_email = 'treas@x.np' where id = 1`)).rejects.toThrow(/chairman/)
   })
 })
+
+describe('saved loan agreement and past records', () => {
+  it('a filled copy is saved for the approved loan, and only the treasurer can read it', async () => {
+    const loan = (await admin(`select id from loans where member_id = $1 and status = 'disbursed'`, [ids.ram]))[0]
+    await admin(`update member_private set citizenship_no = '04-01-1234' where member_id = $1`, [ids.ram])
+    const doc = await as(ids.treas, `select data from loan_documents where loan_id = $1`, [loan.id])
+    expect(doc).toHaveLength(1)
+    expect(doc[0].data.loan.cheque_no).toBe('123')
+    expect(doc[0].data.witnesses).toHaveLength(2)
+    expect(doc[0].data.witnesses[0].signature).toMatch(/^data:image\/png/)
+    expect(await as(ids.chair, `select data from loan_documents`)).toHaveLength(0)
+    expect(await as(ids.ram, `select data from loan_documents`)).toHaveLength(0)
+    await expect(as(ids.treas, `update loan_documents set data = '{}'`)).resolves.toBeDefined()
+    expect((await admin(`select data from loan_documents where loan_id = $1`, [loan.id]))[0].data.loan.cheque_no).toBe('123')
+    await expect(as(ids.treas, `select build_loan_doc($1)`, [loan.id])).rejects.toThrow()
+  })
+  it('the treasurer can add a repaid past loan with old repayments, which count in the totals', async () => {
+    const before = (await as(ids.treas, `select fund_summary() as s`))[0].s
+    await expect(as(ids.ram, `insert into loans (member_id, amount, is_historic, status, disbursed_on, closed_on, interest_pct_per_month, penalty_pct_per_month, term_months)
+      values ($1, 20000, true, 'repaid', '2025-01-10', '2025-04-10', 9, 3, 3)`, [ids.ram])).rejects.toThrow(/treasurer/)
+    const l = await as(ids.treas, `insert into loans (member_id, amount, is_historic, status, disbursed_on, closed_on, interest_pct_per_month, penalty_pct_per_month, term_months)
+      values ($1, 20000, true, 'repaid', '2025-01-10', '2025-04-10', 9, 3, 3) returning id, due_on, status`, [ids.sita])
+    expect(l[0].status).toBe('repaid')
+    expect(new Date(l[0].due_on).toISOString().slice(0, 10)).toBe('2025-04-10')
+    await as(ids.treas, `insert into loan_payments (loan_id, paid_on, principal_part, interest_part) values ($1, '2025-04-10', 20000, 5400)`, [l[0].id])
+    const after = (await as(ids.treas, `select fund_summary() as s`))[0].s
+    expect(Number(after.lent_total) - Number(before.lent_total)).toBe(20000)
+    expect(Number(after.interest_earned) - Number(before.interest_earned)).toBe(5400)
+    // corrections and deletion of past entries
+    await as(ids.treas, `update loans set amount = 25000, interest_pct_per_month = 8 where id = $1`, [l[0].id])
+    expect(Number((await admin(`select amount from loans where id = $1`, [l[0].id]))[0].amount)).toBe(25000)
+    expect(await as(ids.treas, `select loan_id from loan_documents where loan_id = $1`, [l[0].id])).toHaveLength(1)
+    await as(ids.treas, `delete from loans where id = $1`, [l[0].id])
+    expect(await admin(`select id from loans where id = $1`, [l[0].id])).toHaveLength(0)
+  })
+  it('normal loans cannot be deleted, and past loans cannot skip the date', async () => {
+    const loan = (await admin(`select id from loans where member_id = $1 and status = 'disbursed'`, [ids.ram]))[0]
+    await as(ids.treas, `delete from loans where id = $1`, [loan.id])
+    expect(await admin(`select id from loans where id = $1`, [loan.id])).toHaveLength(1)
+    await expect(as(ids.treas, `insert into loans (member_id, amount, is_historic, status, interest_pct_per_month, penalty_pct_per_month, term_months) values ($1, 20000, true, 'disbursed', 9, 3, 3)`, [ids.sita])).rejects.toThrow(/date/)
+  })
+})

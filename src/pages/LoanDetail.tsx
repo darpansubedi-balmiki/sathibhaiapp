@@ -9,7 +9,7 @@ import { LoanSignatures } from '../components/LoanWitnesses'
 import { loanReadiness } from '../lib/loanReady'
 import { BSDate, Field, Loading, LoanStatusBadge, Money, TopBar, useAction } from '../components/ui'
 import { BSDateInput } from '../components/BSDateInput'
-import { Banknote, FileText } from 'lucide-react'
+import { Banknote, FileText, History, Lock } from 'lucide-react'
 
 const ORDER: LoanStatus[] = ['requested', 'treasurer_ok', 'approved', 'disbursed', 'repaid']
 
@@ -71,6 +71,7 @@ export default function LoanDetail() {
             <div><div className="muted small">{memberName(members, loan.member_id, lang)}</div><h1 style={{ margin: 0 }}><Money n={loan.amount} /></h1></div>
             <LoanStatusBadge s={loan.status} />
           </div>
+          {loan.is_historic && <div className="badge grey" style={{ justifySelf: 'start' }}><History size={14} aria-hidden="true" /> {T('Past loan, entered later', 'पुरानो ऋण, पछि प्रविष्टि गरिएको')}</div>}
           {loan.purpose && <div><span className="muted small">{T('Purpose', 'प्रयोजन')}:</span> {loan.purpose}</div>}
           <div><span className="muted small">{T('Guarantor', 'जमानी')}:</span> {memberName(members, loan.guarantor_id, lang)}</div>
           <div className="small muted">{n(loan.interest_pct_per_month)}% {T('a month', 'प्रति महिना')} · {n(loan.term_months)} {T('months', 'महिना')} · {T('penalty', 'हर्जाना')} +{n(loan.penalty_pct_per_month)}%</div>
@@ -115,8 +116,16 @@ export default function LoanDetail() {
         {['approved', 'disbursed', 'repaid'].includes(loan.status) && (
           <SecurityCard loan={loan} editable={roles.canMoney && loan.status === 'approved'} onSaved={load} />
         )}
-        {['approved', 'disbursed', 'repaid'].includes(loan.status) && (isMine || roles.isOfficer) && (
-          <Link to={`/loans/${loan.id}/agreement`} className="btn secondary block"><FileText className="i" size={18} aria-hidden="true" /> {T('Loan agreement (कबुलियतनामा) – print', 'ऋण सम्झौता तथा कबुलियतनामा – प्रिन्ट')}</Link>
+        {['approved', 'disbursed', 'repaid'].includes(loan.status) && roles.isTreasurer && (
+          <Link to={`/loans/${loan.id}/agreement`} className="btn secondary block"><FileText className="i" size={18} aria-hidden="true" /> {T('Saved loan agreement (कबुलियतनामा)', 'सुरक्षित ऋण सम्झौता तथा कबुलियतनामा')} <Lock className="i" size={14} aria-hidden="true" /></Link>
+        )}
+        {loan.is_historic && roles.canMoney && (
+          <div className="row">
+            <Link to={`/loans/${loan.id}/edit`} className="btn secondary sm">{T('Correct this past loan', 'पुरानो ऋण सच्याउनुहोस्')}</Link>
+            <button className="btn ghost sm" disabled={act.busy} onClick={() => confirm(T('Delete this past loan and its repayments?', 'यो पुरानो ऋण र यसको भुक्तानी मेटाउने?')) && act.run(async () => {
+              must(await supabase.from('loans').delete().eq('id', loan.id)); history.back()
+            })}>{T('Delete entry', 'प्रविष्टि मेटाउनुहोस्')}</button>
+          </div>
         )}
         {loan.status === 'approved' && roles.canMoney && <DisburseCard loan={loan} onDone={load} />}
         {loan.status === 'approved' && !roles.canMoney && isMine && <div className="alert small">{T('Approved. Meet the treasurer with your cheque, citizenship copy and 2 witnesses to collect the money.', 'स्वीकृत भयो। चेक, नागरिकताको प्रतिलिपि र २ जना साक्षी लिएर कोषाध्यक्षलाई भेट्नुहोस्।')}</div>}
@@ -143,10 +152,11 @@ export default function LoanDetail() {
             {pays.length === 0 ? <div className="muted small">{T('No repayments yet.', 'अहिलेसम्म भुक्तानी छैन।')}</div> : (
               <table className="grid">
                 <thead><tr><th>{T('Date', 'मिति')}</th><th>{T('Principal', 'साँवा')}</th><th>{T('Interest', 'ब्याज')}</th><th>{T('Penalty', 'हर्जाना')}</th></tr></thead>
-                <tbody>{pays.map((p) => <tr key={p.id}><td><BSDate iso={p.paid_on} /></td><td><Money n={p.principal_part} /></td><td><Money n={p.interest_part} /></td><td><Money n={p.penalty_part} /></td></tr>)}</tbody>
+                <tbody>{pays.map((p) => <tr key={p.id}><td><BSDate iso={p.paid_on} /></td><td><Money n={p.principal_part} /></td><td><Money n={p.interest_part} /></td><td><Money n={p.penalty_part} />
+                  {loan.is_historic && roles.canMoney && <button className="btn ghost sm" aria-label={T('Delete repayment', 'भुक्तानी मेटाउनुहोस्')} onClick={() => confirm(T('Delete this repayment?', 'यो भुक्तानी मेटाउने?')) && act.run(async () => { must(await supabase.from('loan_payments').delete().eq('id', p.id)); await load() })}>×</button>}</td></tr>)}</tbody>
               </table>
             )}
-            {loan.status === 'disbursed' && roles.canMoney && <PaymentForm loan={loan} pays={pays} onDone={load} />}
+            {(loan.status === 'disbursed' || loan.is_historic) && roles.canMoney && <PaymentForm loan={loan} pays={pays} onDone={load} />}
           </div>
         )}
         {act.error && <div className="error">{act.error}</div>}
@@ -228,7 +238,7 @@ function DisburseCard({ loan, onDone }: { loan: Loan; onDone: () => void }) {
     <div className="card form">
       <h2>{T('Hand over the money', 'रकम हस्तान्तरण')}</h2>
       <p className="small muted">{T('Save the cheque and witnesses above first. The 3-month period starts from this date.', 'पहिले माथिको चेक र साक्षी विवरण सेभ गर्नुहोस्। ३ महिनाको अवधि यही मितिबाट सुरु हुन्छ।')}</p>
-      <Field label={T('Date given (BS)', 'दिएको मिति (वि.सं.)')}><BSDateInput value={on} onChange={(v) => v && setOn(v)} minYear={2080} /></Field>
+      <Field label={T('Date given (BS)', 'दिएको मिति (वि.सं.)')}><BSDateInput value={on} onChange={(v) => v && setOn(v)} minYear={2070} /></Field>
       {error && <div className="error">{error}</div>}
       <button className="btn gold" disabled={busy} onClick={() => run(async () => {
         must(await supabase.from('loans').update({ status: 'disbursed', disbursed_on: on }).eq('id', loan.id))
@@ -253,7 +263,9 @@ function PaymentForm({ loan, pays, onDone }: { loan: Loan; pays: LoanPayment[]; 
     <form className="card flat form" onSubmit={(e) => { e.preventDefault(); run(async () => {
       must(await supabase.from('loan_payments').insert({ loan_id: loan.id, paid_on: on, principal_part: parts.principal_part, interest_part: parts.interest_part, penalty_part: parts.penalty_part, recorded_by: me!.id }))
       const after = loanState(loan, [...pays, { paid_on: on, ...parts }], on)
-      if (after.totalDue <= 0.5) {
+      if (loan.is_historic) {
+        // Past records: no notifications, and the treasurer sets the status on the loan form.
+      } else if (after.totalDue <= 0.5) {
         must(await supabase.from('loans').update({ status: 'repaid', closed_on: on }).eq('id', loan.id))
         await notify('loan_repaid', loan.id)
       } else {
@@ -262,7 +274,7 @@ function PaymentForm({ loan, pays, onDone }: { loan: Loan; pays: LoanPayment[]; 
       setAmount(0); setOverride(null); onDone()
     }) }}>
       <strong>{T('Record a repayment', 'भुक्तानी दर्ता')}</strong>
-      <Field label={T('Date (BS)', 'मिति')}><BSDateInput value={on} onChange={(v) => v && setOn(v)} minYear={2080} /></Field>
+      <Field label={T('Date (BS)', 'मिति')}><BSDateInput value={on} onChange={(v) => v && setOn(v)} minYear={2070} /></Field>
       <div>
         <Field label={T('Amount received', 'प्राप्त रकम')}><input type="number" inputMode="numeric" min={1} required value={amount || ''} onChange={(e) => { setOverride(null); setAmount(Number(e.target.value)) }} /></Field>
       </div>

@@ -134,6 +134,7 @@ export type Loan = {
   borrower_signature: string | null
   borrower_signed_at: string | null
   cheque_photo_path: string | null
+  is_historic: boolean
 }
 
 export type LoanWitness = {

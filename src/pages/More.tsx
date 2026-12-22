@@ -4,7 +4,7 @@ import { roleName, useApp, useRoles, useT } from '../lib/app'
 import { supabase } from '../lib/supabase'
 import { Avatar } from '../components/ui'
 import { useTodo } from '../lib/todo'
-import { Bell, Megaphone, ReceiptText, Settings, UserRound } from 'lucide-react'
+import { ChartColumn, Bell, Megaphone, ReceiptText, Settings, UserRound } from 'lucide-react'
 
 export default function More() {
   const T = useT()
@@ -30,6 +30,7 @@ export default function More() {
           {item('/notices', <Megaphone size={22} aria-hidden="true" />, T('Notices', 'सूचनाहरू'))}
           {item('/contributions', <ReceiptText size={22} aria-hidden="true" />, roles.canMoney ? T('Record payments', 'भुक्तानी दर्ता') : T('My payments', 'मेरो भुक्तानी'), todo.receipts ? <span className="badge red">{todo.receipts}</span> : null)}
           {item('/profile', <UserRound size={22} aria-hidden="true" />, T('My profile & documents', 'मेरो प्रोफाइल र कागजात'))}
+          {roles.canMoney && item('/report', <ChartColumn size={22} aria-hidden="true" />, T('Fund report: collected and earned', 'कोष प्रतिवेदन: संकलन र आम्दानी'))}
           {roles.isChairman && item('/settings', <Settings size={22} aria-hidden="true" />, T('Fund settings', 'कोष सेटिङ'))}
         </div>
         <div className="card row between">

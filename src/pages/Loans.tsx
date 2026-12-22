@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { memberName, useApp, useRoles, useT } from '../lib/app'
 import { must, notify, shrinkImage, supabase } from '../lib/supabase'
 import { SignaturePad } from '../components/SignaturePad'
-import { Camera, PenLine } from 'lucide-react'
+import { Camera, History, PenLine } from 'lucide-react'
 import type { Loan, LoanStatus, LoanWitness } from '../lib/types'
 import { loanReadiness } from '../lib/loanReady'
 import { BSDate, Empty, Field, LoanStatusBadge, Money, TopBar, useAction } from '../components/ui'
@@ -36,6 +36,7 @@ export default function Loans() {
       <div className="page">
         {!hasOpen && !asking && <button className="btn gold block" onClick={() => setAsking(true)}>+ {T('Request a loan', 'ऋणको लागि अनुरोध')}</button>}
         {asking && <RequestForm onClose={() => setAsking(false)} />}
+        {roles.canMoney && <Link to="/loans/past/new" className="btn secondary sm" style={{ justifySelf: 'start' }}><History className="i" size={16} aria-hidden="true" /> {T('Add a past loan (before the app)', 'पुरानो ऋण थप्नुहोस् (एपअघिको)')}</Link>}
         {hasOpen && !roles.isOfficer && <div className="alert small">{T('You have a loan open. You can ask for a new one after it is repaid.', 'तपाईंको ऋण चालु छ। चुक्ता भएपछि मात्र नयाँ ऋण माग्न सकिन्छ।')}</div>}
 
         {toWitness.length > 0 && (
