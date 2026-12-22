@@ -31,7 +31,9 @@ export function ProfileForm({ member, onDone }: { member: Profile; onDone?: () =
   const savePrivate = async (patch: Partial<MemberPrivate>) => {
     const next = { ...priv!, ...patch }
     setPriv(next)
-    must(await supabase.from('member_private').upsert({ ...next, member_id: member.id, updated_at: new Date().toISOString() }))
+    // The signature is saved separately (MySignature), so never send it back from here.
+    const { signature: _s, signature_updated_at: _t, ...rest } = next
+    must(await supabase.from('member_private').upsert({ ...rest, member_id: member.id, updated_at: new Date().toISOString() }))
   }
 
   const uploadPhoto = (f: File) => run(async () => {

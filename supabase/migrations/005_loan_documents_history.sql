@@ -44,6 +44,8 @@ language sql stable security definer set search_path = public as $$
   from loans l join profiles b on b.id = l.member_id
   left join member_private mp on mp.member_id = l.member_id
   where l.id = lid
+    -- Only usable from save_loan_doc (and the backfill below), never called directly by a member.
+    and current_setting('sathi.building_doc', true) = 'on'
 $$;
 revoke execute on function build_loan_doc(uuid) from public, authenticated;
 
@@ -54,8 +56,10 @@ begin
      or (new.status = 'disbursed' and (tg_op = 'INSERT' or old.status is distinct from 'disbursed'))
      or (tg_op = 'INSERT' and new.is_historic)
      or (tg_op = 'UPDATE' and new.is_historic and not exists (select 1 from loan_documents where loan_id = new.id)) then
+    perform set_config('sathi.building_doc', 'on', true);
     insert into loan_documents (loan_id, data) values (new.id, build_loan_doc(new.id))
     on conflict (loan_id) do update set data = excluded.data, updated_at = now();
+    perform set_config('sathi.building_doc', 'off', true);
   end if;
   return new;
 end $$;
@@ -203,6 +207,8 @@ grant execute on all functions in schema public to authenticated, service_role;
 revoke execute on function build_loan_doc(uuid) from public, authenticated;
 
 -- Save a copy now for loans that were approved before this update.
+select set_config('sathi.building_doc', 'on', false);
 insert into loan_documents (loan_id, data)
 select id, build_loan_doc(id) from loans where status in ('approved', 'disbursed', 'repaid')
 on conflict (loan_id) do nothing;
+select set_config('sathi.building_doc', 'off', false);

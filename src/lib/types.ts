@@ -24,6 +24,8 @@ export type Profile = {
 
 export type MemberPrivate = {
   member_id: string
+  signature?: string | null
+  signature_updated_at?: string | null
   date_of_birth: string | null
   citizenship_no: string | null
   citizenship_district: string | null

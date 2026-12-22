@@ -5,7 +5,8 @@ import { fileUrl, must, notify, shrinkImage, supabase } from '../lib/supabase'
 import { loanReadiness } from '../lib/loanReady'
 import type { Loan, LoanWitness } from '../lib/types'
 import { BSDate, Money, useAction } from './ui'
-import { SignaturePad, SignatureImg } from './SignaturePad'
+import { SignatureImg } from './SignaturePad'
+import { SignChooser } from './MySignature'
 
 /** Signatures, cheque photo and witnesses for a loan request. */
 export function LoanSignatures({ loan, witnesses, onChange }: { loan: Loan; witnesses: LoanWitness[]; onChange: () => void }) {
@@ -79,7 +80,7 @@ export function LoanSignatures({ loan, witnesses, onChange }: { loan: Loan; witn
           <p className="small">
             {T('By signing you confirm that', 'हस्ताक्षर गरेर तपाईं पुष्टि गर्नुहुन्छ कि')} <strong>{name(loan.member_id)}</strong> {T('is asking the fund for a loan of', 'ले कोषबाट')} <strong><Money n={loan.amount} /></strong>{T(' on the terms shown on this page, with a signed cheque as security.', ' ऋण माग्नुभएको हो, यस पृष्ठका सर्त र हस्ताक्षरित चेक सुरक्षणसहित।')}
           </p>
-          <SignaturePad onChange={setSig} />
+          <SignChooser onChange={setSig} />
           <div className="row">
             <button className="btn" disabled={act.busy || !sig} onClick={sign}>{T('Sign as witness', 'साक्षीको रूपमा हस्ताक्षर')}</button>
             <button className="btn ghost" disabled={act.busy} onClick={decline}>{T('I can\'t', 'सक्दिनँ')}</button>
@@ -109,7 +110,7 @@ export function LoanSignatures({ loan, witnesses, onChange }: { loan: Loan; witn
             ? <><SignatureImg src={loan.borrower_signature} label={T('Borrower signature', 'ऋणीको हस्ताक्षर')} />{loan.borrower_signed_at && <span className="muted small"><BSDate iso={loan.borrower_signed_at.slice(0, 10)} /></span>}</>
             : open && isMine ? (
               <>
-                <SignaturePad onChange={setSig} />
+                <SignChooser onChange={setSig} />
                 <button className="btn sm" style={{ justifySelf: 'start' }} disabled={act.busy || !sig} onClick={borrowerSign}>{T('Save my signature', 'मेरो हस्ताक्षर सेभ गर्नुहोस्')}</button>
               </>
             ) : <span className="muted small">{T('Not signed yet', 'हस्ताक्षर बाँकी')}</span>}

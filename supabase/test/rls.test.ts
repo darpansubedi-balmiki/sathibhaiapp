@@ -299,7 +299,9 @@ describe('saved loan agreement and past records', () => {
     expect(await as(ids.ram, `select data from loan_documents`)).toHaveLength(0)
     await expect(as(ids.treas, `update loan_documents set data = '{}'`)).resolves.toBeDefined()
     expect((await admin(`select data from loan_documents where loan_id = $1`, [loan.id]))[0].data.loan.cheque_no).toBe('123')
-    await expect(as(ids.treas, `select build_loan_doc($1)`, [loan.id])).rejects.toThrow()
+    // calling the builder directly gives nothing, even after later migrations re-grant execute
+    const direct = await as(ids.ram, `select build_loan_doc($1) as d`, [loan.id]).catch(() => [{ d: null }])
+    expect(direct[0].d).toBeNull()
   })
   it('the treasurer can add a repaid past loan with old repayments, which count in the totals', async () => {
     const before = (await as(ids.treas, `select fund_summary() as s`))[0].s
@@ -325,5 +327,18 @@ describe('saved loan agreement and past records', () => {
     await as(ids.treas, `delete from loans where id = $1`, [loan.id])
     expect(await admin(`select id from loans where id = $1`, [loan.id])).toHaveLength(1)
     await expect(as(ids.treas, `insert into loans (member_id, amount, is_historic, status, interest_pct_per_month, penalty_pct_per_month, term_months) values ($1, 20000, true, 'disbursed', 9, 3, 3)`, [ids.sita])).rejects.toThrow(/date/)
+  })
+})
+
+describe('saved signature', () => {
+  const sig = 'data:image/png;base64,iVBORw0KGgo='
+  it('a member saves their own signature; nobody else can change or see it', async () => {
+    await as(ids.sita, `update member_private set signature = $2 where member_id = $1`, [ids.sita, sig])
+    expect((await admin(`select signature, signature_updated_at from member_private where member_id = $1`, [ids.sita]))[0].signature_updated_at).not.toBeNull()
+    await expect(as(ids.chair, `update member_private set signature = null where member_id = $1`, [ids.sita])).rejects.toThrow(/own signature/)
+    expect(await as(ids.ram, `select signature from member_private where member_id = $1`, [ids.sita])).toHaveLength(0)
+    await expect(as(ids.sita, `update member_private set signature = 'hello' where member_id = $1`, [ids.sita])).rejects.toThrow(/PNG/)
+    // the chairman can still edit other private fields without touching it
+    await as(ids.chair, `update member_private set citizenship_district = 'Jhapa' where member_id = $1`, [ids.sita])
   })
 })

@@ -1,6 +1,7 @@
 import { useApp, useT } from '../lib/app'
 import { ProfileForm } from '../components/ProfileForm'
 import { TopBar } from '../components/ui'
+import { MySignatureCard } from '../components/MySignature'
 
 export default function MyProfile() {
   const T = useT()
@@ -8,7 +9,7 @@ export default function MyProfile() {
   return (
     <>
       <TopBar title={T('My profile', 'मेरो प्रोफाइल')} back />
-      <div className="page">{me && <ProfileForm member={me} />}</div>
+      <div className="page">{me && <><MySignatureCard /><ProfileForm member={me} /></>}</div>
     </>
   )
 }

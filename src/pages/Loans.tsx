@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { memberName, useApp, useRoles, useT } from '../lib/app'
 import { must, notify, shrinkImage, supabase } from '../lib/supabase'
-import { SignaturePad } from '../components/SignaturePad'
+import { SignChooser } from '../components/MySignature'
 import { Camera, History, PenLine } from 'lucide-react'
 import type { Loan, LoanStatus, LoanWitness } from '../lib/types'
 import { loanReadiness } from '../lib/loanReady'
@@ -161,7 +161,7 @@ function RequestForm({ onClose }: { onClose: () => void }) {
         {' '}{T('After the due date an extra', 'म्याद नाघेपछि थप')} {s.penalty_pct_per_month}% {T('a month penalty is added.', 'प्रति महिना हर्जाना लाग्छ।')}
       </div>
       <Field label={T('Your signature', 'तपाईंको हस्ताक्षर')}>
-        <SignaturePad onChange={setSig} />
+        <SignChooser onChange={setSig} />
       </Field>
       <div className="muted small">{T('By signing you agree to the terms above and the fund\'s loan rules.', 'हस्ताक्षर गरेर तपाईं माथिका सर्त र कोषको ऋण नियम मान्नुहुन्छ।')}</div>
       {error && <div className="error">{error}</div>}
