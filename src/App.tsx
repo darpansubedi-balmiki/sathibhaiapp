@@ -36,7 +36,7 @@ function Tabs() {
   return (
     <nav className="tabs">
       {tab('/', House, T('Home', 'गृह'))}
-      {tab('/loans', HandCoins, T('Loans', 'ऋण'), todo.loans, waiting)}
+      {tab('/loans', HandCoins, T('Loans', 'ऋण'), todo.loans + todo.witness, waiting)}
       {tab('/meetings', CalendarDays, T('Meetings', 'बैठक'), todo.meetings + todo.minutes + todo.rsvp, waiting)}
       {tab('/members', Users, T('Members', 'सदस्य'), todo.members, waiting)}
       {tab('/more', Menu, T('More', 'थप'), todo.unread + todo.receipts, waiting)}

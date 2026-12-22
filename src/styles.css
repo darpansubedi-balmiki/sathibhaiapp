@@ -163,3 +163,14 @@ table.grid th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
 @media (max-width: 420px) { .paper .witness { grid-template-columns: 1fr; } }
 .page > *, .grid2 > *, .form > *, .two > *, .row > *, .list > *, .stack > * { min-width: 0; }
 .bsdate select { padding: 9px 6px; }
+.sigpad { position: relative; border: 1.5px dashed var(--line); border-radius: 12px; background: #fff; }
+.sigpad canvas { display: block; width: 100%; height: 160px; touch-action: none; cursor: crosshair; }
+.sigpad .hint { position: absolute; left: 0; right: 0; top: 62px; text-align: center; color: var(--muted); pointer-events: none; font-size: 0.9rem; }
+.sigpad .clear { position: absolute; right: 6px; bottom: 6px; }
+.sigimg { display: block; max-width: 220px; height: 64px; object-fit: contain; object-position: left; }
+.wit { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.wit:last-child { border-bottom: 0; }
+.checklist { display: grid; gap: 6px; font-size: 0.92rem; }
+.checklist div { display: flex; gap: 8px; align-items: center; }
+.checklist .ok { color: var(--green); }
+.checklist .no { color: var(--muted); }

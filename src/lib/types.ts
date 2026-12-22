@@ -131,6 +131,19 @@ export type Loan = {
   closed_on: string | null
   rejection_reason: string | null
   note: string | null
+  borrower_signature: string | null
+  borrower_signed_at: string | null
+  cheque_photo_path: string | null
+}
+
+export type LoanWitness = {
+  loan_id: string
+  member_id: string
+  status: 'pending' | 'signed' | 'declined'
+  signature: string | null
+  signed_at: string | null
+  decline_reason: string | null
+  created_at: string
 }
 
 export type LoanPayment = {

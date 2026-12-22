@@ -4,7 +4,9 @@ import { memberName, useApp, useRoles, useT } from '../lib/app'
 import { must, notify, supabase } from '../lib/supabase'
 import { todayNepal, toNpDigits } from '../lib/bs'
 import { loanState, splitPayment } from '../lib/loanCalc'
-import type { Loan, LoanPayment, LoanStatus, Witness } from '../lib/types'
+import type { Loan, LoanPayment, LoanStatus, LoanWitness, Witness } from '../lib/types'
+import { LoanSignatures } from '../components/LoanWitnesses'
+import { loanReadiness } from '../lib/loanReady'
 import { BSDate, Field, Loading, LoanStatusBadge, Money, TopBar, useAction } from '../components/ui'
 import { BSDateInput } from '../components/BSDateInput'
 import { Banknote, FileText } from 'lucide-react'
@@ -14,16 +16,19 @@ const ORDER: LoanStatus[] = ['requested', 'treasurer_ok', 'approved', 'disbursed
 export default function LoanDetail() {
   const { id } = useParams()
   const T = useT()
-  const { me, members, lang } = useApp()
+  const { me, members, lang, settings } = useApp()
   const roles = useRoles()
   const [loan, setLoan] = useState<Loan | null>(null)
   const [pays, setPays] = useState<LoanPayment[]>([])
+  const [wits, setWits] = useState<LoanWitness[]>([])
   const act = useAction()
   const load = async () => {
     const { data } = await supabase.from('loans').select('*').eq('id', id).maybeSingle()
     setLoan(data as Loan)
     const { data: p } = await supabase.from('loan_payments').select('*').eq('loan_id', id).order('paid_on')
     setPays((p as LoanPayment[]) ?? [])
+    const { data: w } = await supabase.from('loan_witnesses').select('*').eq('loan_id', id).order('created_at')
+    setWits((w as LoanWitness[]) ?? [])
   }
   useEffect(() => { load() }, [id])
   if (!loan) return <><TopBar title={T('Loan', 'ऋण')} back /><Loading /></>
@@ -43,14 +48,19 @@ export default function LoanDetail() {
     if (reason !== null) move('rejected', 'loan_rejected', { rejection_reason: reason })
   }
 
+  const ready = loanReadiness(loan, wits, settings?.min_witnesses ?? 2)
+  const witnessDone = loan.status !== 'requested' || ready.witnessesDone
+  const lastSigned = wits.map((w) => w.signed_at).filter(Boolean).sort().pop() ?? null
   const idx = ORDER.indexOf(loan.status)
-  const steps: [LoanStatus, string, string | null, string | null][] = [
-    ['requested', T('Requested', 'अनुरोध गरियो'), loan.requested_at, null],
-    ['treasurer_ok', T('Treasurer recommended', 'कोषाध्यक्षले सिफारिस गरे'), loan.treasurer_at, loan.treasurer_id],
-    ['approved', T('Chairman approved', 'संयोजकले स्वीकृत गरे'), loan.chairman_at, loan.chairman_id],
-    ['disbursed', T('Money handed over', 'रकम हस्तान्तरण'), loan.disbursed_on, null],
-    ['repaid', T('Fully repaid', 'पूरा चुक्ता'), loan.closed_on, null],
+  const steps: [string, string, string | null, string | null, boolean][] = [
+    ['requested', T('Requested and signed', 'अनुरोध र हस्ताक्षर'), loan.requested_at, null, true],
+    ['witnesses', T('Witnesses signed', 'साक्षीले हस्ताक्षर गरे'), witnessDone && wits.length ? lastSigned : null, null, witnessDone],
+    ['treasurer_ok', T('Treasurer recommended', 'कोषाध्यक्षले सिफारिस गरे'), loan.treasurer_at, loan.treasurer_id, idx >= 1],
+    ['approved', T('Chairman approved', 'संयोजकले स्वीकृत गरे'), loan.chairman_at, loan.chairman_id, idx >= 2],
+    ['disbursed', T('Money handed over', 'रकम हस्तान्तरण'), loan.disbursed_on, null, idx >= 3],
+    ['repaid', T('Fully repaid', 'पूरा चुक्ता'), loan.closed_on, null, idx >= 4],
   ]
+  const nowStep = steps.findIndex((x) => !x[4])
 
   return (
     <>
@@ -69,8 +79,8 @@ export default function LoanDetail() {
 
         {!['rejected', 'cancelled'].includes(loan.status) && (
           <div className="card timeline">
-            {steps.map(([s, label, at, by], i) => (
-              <div key={s} className={`step ${i <= idx ? 'done' : ''} ${i === idx + 1 ? 'now' : ''}`}>
+            {steps.map(([s, label, at, by, done], i) => (
+              <div key={s} className={`step ${done ? 'done' : ''} ${i === nowStep ? 'now' : ''}`}>
                 <div className="pip" />
                 <div className="grow">{label}{at && <span className="muted small"> · <BSDate iso={at.slice(0, 10)} /></span>}{by && <span className="muted small"> · {memberName(members, by, lang)}</span>}</div>
               </div>
@@ -78,12 +88,17 @@ export default function LoanDetail() {
           </div>
         )}
 
+        {!['cancelled'].includes(loan.status) && (wits.length > 0 || loan.borrower_signature || loan.status === 'requested') && (
+          <LoanSignatures loan={loan} witnesses={wits} onChange={load} />
+        )}
+
         {/* ---- actions by role ---- */}
         {loan.status === 'requested' && roles.canMoney && !isMine && (
           <div className="card stack">
             <h2>{T('Treasurer review', 'कोषाध्यक्षको जाँच')}</h2>
             <p className="small muted">{T('Check that the fund has enough cash and the member is up to date with payments.', 'कोषमा पर्याप्त रकम छ र सदस्यले नियमित बचत बुझाएका छन् भनी जाँच गर्नुहोस्।')}</p>
-            <div className="row"><button className="btn" disabled={act.busy} onClick={() => move('treasurer_ok', 'loan_treasurer_ok')}>✓ {T('Recommend', 'सिफारिस गर्नुहोस्')}</button><button className="btn danger" disabled={act.busy} onClick={reject}>{T('Reject', 'अस्वीकृत')}</button></div>
+            {!ready.ready && <div className="alert small">{T('You can recommend it once the borrower has signed, the cheque photo is added and both witnesses have signed.', 'ऋणीको हस्ताक्षर, चेकको फोटो र दुवै साक्षीको हस्ताक्षरपछि मात्र सिफारिस गर्न सकिन्छ।')}</div>}
+            <div className="row"><button className="btn" disabled={act.busy || !ready.ready} onClick={() => move('treasurer_ok', 'loan_treasurer_ok')}>✓ {T('Recommend', 'सिफारिस गर्नुहोस्')}</button><button className="btn danger" disabled={act.busy} onClick={reject}>{T('Reject', 'अस्वीकृत')}</button></div>
           </div>
         )}
         {loan.status === 'requested' && isMine && (

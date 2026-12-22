@@ -133,15 +133,40 @@ describe('loans', () => {
   it('borrower cannot approve their own loan', async () => {
     await expect(as(ids.ram, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])).rejects.toThrow()
   })
+  it('treasurer must wait for the borrower signature, cheque photo and 2 witness signatures', async () => {
+    await expect(as(ids.treas, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])).rejects.toThrow(/not signed/)
+    const sig = 'data:image/png;base64,iVBORw0KGgo='
+    // only the borrower can sign the request
+    await expect(as(ids.treas, `update loans set borrower_signature = $2 where id = $1`, [loanId, sig])).rejects.toThrow(/borrower/)
+    const b = await as(ids.ram, `update loans set borrower_signature = $2, cheque_photo_path = $3 where id = $1 returning borrower_signed_at`, [loanId, sig, `${ids.ram}/cheque.jpg`])
+    expect(b[0].borrower_signed_at).not.toBeNull()
+    await expect(as(ids.treas, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])).rejects.toThrow(/witnesses/)
+    // witnesses: not self, not the guarantor, not someone else's loan
+    await expect(as(ids.ram, `insert into loan_witnesses (loan_id, member_id) values ($1, $2)`, [loanId, ids.ram])).rejects.toThrow(/own witness/)
+    await expect(as(ids.ram, `insert into loan_witnesses (loan_id, member_id) values ($1, $2)`, [loanId, ids.sita])).rejects.toThrow(/guarantor/)
+    await expect(as(ids.sec, `insert into loan_witnesses (loan_id, member_id) values ($1, $2)`, [loanId, ids.sec])).rejects.toThrow()
+    await as(ids.ram, `insert into loan_witnesses (loan_id, member_id, status, signature) values ($1, $2, 'signed', 'x'), ($1, $3, 'pending', null)`, [loanId, ids.sec, ids.chair])
+    expect((await admin(`select status from loan_witnesses where loan_id = $1`, [loanId])).map((x: any) => x.status)).toEqual(['pending', 'pending'])
+    // a witness can read the loan, and only they can sign their own row
+    expect(await as(ids.sec, `select id from loans where id = $1`, [loanId])).toHaveLength(1)
+    await as(ids.ram, `update loan_witnesses set status = 'signed', signature = $2 where loan_id = $1 and member_id = $3`, [loanId, sig, ids.sec])
+    expect((await admin(`select status from loan_witnesses where member_id = $1`, [ids.sec]))[0].status).toBe('pending')
+    await expect(as(ids.sec, `update loan_witnesses set status = 'signed' where loan_id = $1 and member_id = $2`, [loanId, ids.sec])).rejects.toThrow(/sign first/)
+    await as(ids.sec, `update loan_witnesses set status = 'signed', signature = $2 where loan_id = $1 and member_id = $3`, [loanId, sig, ids.sec])
+    await expect(as(ids.sec, `update loan_witnesses set status = 'declined' where loan_id = $1 and member_id = $2`, [loanId, ids.sec])).rejects.toThrow(/Already signed/)
+    await expect(as(ids.ram, `delete from loan_witnesses where loan_id = $1 and member_id = $2`, [loanId, ids.sec])).rejects.toThrow(/signed/)
+    await expect(as(ids.ram, `update loans set amount = 60000 where id = $1`, [loanId])).rejects.toThrow(/amount/)
+    await expect(as(ids.treas, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])).rejects.toThrow(/witnesses/)
+    await as(ids.chair, `update loan_witnesses set status = 'signed', signature = $2 where loan_id = $1 and member_id = $3`, [loanId, sig, ids.chair])
+  })
   it('treasurer OK, then chairman approves', async () => {
     await as(ids.treas, `update loans set status = 'treasurer_ok' where id = $1`, [loanId])
     await expect(as(ids.treas, `update loans set status = 'approved' where id = $1`, [loanId])).rejects.toThrow()
     await as(ids.chair, `update loans set status = 'approved' where id = $1`, [loanId])
   })
-  it('money cannot go out without cheque and 2 witnesses', async () => {
+  it('money cannot go out without the cheque details; witnesses are locked after the request', async () => {
     await expect(as(ids.treas, `update loans set status = 'disbursed' where id = $1`, [loanId])).rejects.toThrow(/cheque/)
-    await expect(as(ids.treas, `update loans set status = 'disbursed', cheque_bank = 'NIC Asia', cheque_no = '123',
-      witnesses = '[{"name":"A"}]' where id = $1`, [loanId])).rejects.toThrow(/witnesses/)
+    await expect(as(ids.sec, `insert into loan_witnesses (loan_id, member_id) values ($1, $2)`, [loanId, ids.treas])).rejects.toThrow()
     const r = await as(ids.treas, `update loans set status = 'disbursed', cheque_bank = 'NIC Asia', cheque_no = '123',
       witnesses = '[{"name":"A"},{"name":"B"}]', disbursed_on = '2026-12-01' where id = $1 returning due_on`, [loanId])
     expect(new Date(r[0].due_on).toISOString().slice(0, 10)).toBe('2027-03-01')

@@ -8,7 +8,7 @@ import { enablePush, isIOS, isStandalone, pushStatus, type PushStatus } from '..
 import { BSDate, Money, TopBar, useAction } from '../components/ui'
 import { PayCard } from '../components/PayCard'
 import { useTodo } from '../lib/todo'
-import { Bell, CalendarDays, FileCheck2, HandCoins, MapPin, ReceiptText, UserPlus } from 'lucide-react'
+import { Bell, CalendarDays, FileCheck2, HandCoins, MapPin, PenLine, ReceiptText, UserPlus } from 'lucide-react'
 import type { Contribution, Loan, LoanPayment, Meeting, Notice, Summary } from '../lib/types'
 
 export default function Home() {
@@ -74,12 +74,13 @@ export default function Home() {
 
         <PayCard myPaid={myPaid} />
 
-        {(todo.loans + todo.meetings + todo.minutes + todo.members + todo.receipts + todo.rsvp > 0) && (
+        {(todo.loans + todo.meetings + todo.minutes + todo.members + todo.receipts + todo.rsvp + todo.witness > 0) && (
           <div className="card stack">
             <h2>{T('Needs your action', 'तपाईंको काम बाँकी')}</h2>
             {todo.members > 0 && <Link to="/members" className="alert"><UserPlus className="i" size={18} aria-hidden="true" /> {n(todo.members)} {T(todo.members === 1 ? 'new member waiting for approval' : 'new members waiting for approval', 'नयाँ सदस्य स्वीकृतिको प्रतीक्षामा')}</Link>}
             {todo.loans > 0 && <Link to="/loans" className="alert"><HandCoins className="i" size={18} aria-hidden="true" /> {n(todo.loans)} {T(todo.loans === 1 ? 'loan waiting for you' : 'loans waiting for you', 'ऋण तपाईंको निर्णय पर्खिरहेको')}</Link>}
             {todo.meetings > 0 && <Link to="/meetings" className="alert"><CalendarDays className="i" size={18} aria-hidden="true" /> {n(todo.meetings)} {T(todo.meetings === 1 ? 'meeting to approve' : 'meetings to approve', 'बैठक स्वीकृत गर्न बाँकी')}</Link>}
+            {todo.witness > 0 && <Link to="/loans" className="alert"><PenLine className="i" size={18} aria-hidden="true" /> {T(todo.witness === 1 ? 'A member asked you to sign as a loan witness' : `${todo.witness} loan requests need your witness signature`, 'ऋण अनुरोधमा साक्षीको हस्ताक्षर गर्नुहोस्')}</Link>}
             {todo.rsvp > 0 && <Link to="/meetings" className="alert"><CalendarDays className="i" size={18} aria-hidden="true" /> {T(todo.rsvp === 1 ? 'Say if you will attend the next meeting' : `Say if you will attend ${todo.rsvp} meetings`, 'बैठकमा आउनुहुन्छ कि हुँदैन, जानकारी दिनुहोस्')}</Link>}
             {todo.receipts > 0 && <Link to="/contributions" className="alert"><ReceiptText className="i" size={18} aria-hidden="true" /> {n(todo.receipts)} {T(todo.receipts === 1 ? 'payment receipt to check' : 'payment receipts to check', 'भुक्तानी रसिद जाँच गर्न बाँकी')}</Link>}
             {todo.minutes > 0 && <Link to="/meetings" className="alert"><FileCheck2 className="i" size={18} aria-hidden="true" /> {n(todo.minutes)} {T('minutes to approve', 'माइन्युट स्वीकृत गर्न बाँकी')}</Link>}

@@ -4,7 +4,8 @@ import { memberName, roleName, useApp, useT } from '../lib/app'
 import { supabase } from '../lib/supabase'
 import { formatBSNumeric, toNpDigits } from '../lib/bs'
 import { amountInNepaliWords } from '../lib/money'
-import type { Loan, MemberPrivate, Profile, Witness } from '../lib/types'
+import type { Loan, LoanWitness, MemberPrivate, Profile, Witness } from '../lib/types'
+import { SignatureImg } from '../components/SignaturePad'
 import { Loading, TopBar } from '../components/ui'
 import { Printer } from 'lucide-react'
 
@@ -15,12 +16,15 @@ export default function Agreement() {
   const { members } = useApp()
   const [loan, setLoan] = useState<Loan | null>(null)
   const [priv, setPriv] = useState<MemberPrivate | null>(null)
+  const [wits, setWits] = useState<LoanWitness[]>([])
   useEffect(() => {
     supabase.from('loans').select('*').eq('id', id).maybeSingle().then(async ({ data }) => {
       setLoan(data as Loan)
       if (data) {
         const { data: p } = await supabase.from('member_private').select('*').eq('member_id', data.member_id).maybeSingle()
         setPriv(p as MemberPrivate)
+        const { data: w } = await supabase.from('loan_witnesses').select('*').eq('loan_id', data.id).eq('status', 'signed').order('created_at')
+        setWits((w as LoanWitness[]) ?? [])
       }
     })
   }, [id])
@@ -33,7 +37,13 @@ export default function Agreement() {
   const due = formatBSNumeric(loan.due_on)
   const F = ({ v, w = 220 }: { v?: string | null; w?: number }) =>
     v ? <span className="fill">{v}</span> : <span className="fill" style={{ display: 'inline-block', minWidth: w }}>&nbsp;</span>
-  const ws: (Witness | undefined)[] = [0, 1, 2].map((i) => loan.witnesses?.[i])
+  // Witnesses who signed in the app come first; any typed in by the treasurer fill the rest.
+  const appWs = wits.map((w) => {
+    const p = members.find((m) => m.id === w.member_id)
+    return { name: p?.full_name_np || p?.full_name || '', address: p?.permanent_address || p?.current_address || '', citizenship_no: '', signature: w.signature }
+  })
+  const typed = (loan.witnesses ?? []).filter((t) => !appWs.some((a) => a.name.trim() === (t.name || '').trim()))
+  const ws: ((Witness & { signature?: string | null }) | undefined)[] = [0, 1, 2].map((i) => [...appWs, ...typed][i])
 
   return (
     <>
@@ -89,7 +99,7 @@ export default function Agreement() {
           <div className="sig">
             <div>
               <strong>ऋणीको हस्ताक्षर:</strong>
-              <div>हस्ताक्षर: <F w={140} /></div>
+              <div>हस्ताक्षर: {loan.borrower_signature ? <SignatureImg src={loan.borrower_signature} label="ऋणीको हस्ताक्षर" /> : <F w={140} />}</div>
               <div>नाम: <F v={name} /></div>
               <div>मिति: <F v={loan.disbursed_on ? formatBSNumeric(loan.disbursed_on) : null} w={120} /></div>
               <div>औंठाको छाप:</div>
@@ -112,7 +122,7 @@ export default function Agreement() {
                 <div>नाम: <F v={w?.name} w={120} /></div>
                 <div>ठेगाना: <F v={w?.address} w={110} /></div>
                 <div>नागरिकता नं.: <F v={w?.citizenship_no ? toNpDigits(w.citizenship_no) : null} w={80} /></div>
-                <div>हस्ताक्षर: <F w={100} /></div>
+                <div>हस्ताक्षर: {w?.signature ? <SignatureImg src={w.signature} label={`साक्षी ${i + 1} को हस्ताक्षर`} /> : <F w={100} />}</div>
               </div>
             ))}
           </div>

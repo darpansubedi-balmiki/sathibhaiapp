@@ -52,11 +52,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const treasurers = await idsByRole('treasurer')
       const chairs = await idsByRole('chairman')
       const need = (s: string) => l.status === s
+      const { data: wits } = await admin.from('loan_witnesses').select('member_id, status').eq('loan_id', id)
+      const ws = (wits ?? []) as { member_id: string; status: string }[]
+      const { data: st } = await admin.from('settings').select('min_witnesses').eq('id', 1).maybeSingle()
+      const ready = !!l.borrower_signature && !!l.cheque_photo_path && ws.filter((w) => w.status === 'signed').length >= Number(st?.min_witnesses ?? 2)
+      const tellReady = async () => {
+        if (ready && (await once(`loan_ready:${id}`))) {
+          await sendTo([...treasurers, ...chairs].filter((x) => x !== l.member_id), { title: 'Loan request ready for review', body: `${who}'s request for ${amt} is signed by the borrower and witnesses.`, url })
+        }
+      }
       switch (event) {
-        case 'loan_requested':
+        case 'loan_requested': {
+          // Ask each witness to sign (once per witness), then tell the treasurer if it's already complete.
           if (caller.id !== l.member_id && !isMoney) return deny()
           if (!need('requested')) return deny()
-          return go(`${event}:${id}`, [...treasurers, ...chairs], { title: 'New loan request', body: `${who} requested a loan of ${amt}.`, url })
+          const ask: string[] = []
+          for (const w of ws) if (w.status === 'pending' && (await once(`witness:${id}:${w.member_id}`))) ask.push(w.member_id)
+          const pushed = ask.length ? await sendTo(ask, { title: 'Please sign as a witness', body: `${who} asked you to be a witness for a loan of ${amt}. Open the app to sign.`, url }) : 0
+          await tellReady()
+          return res.json({ ok: true, recipients: ask.length, pushed })
+        }
+        case 'loan_witness_signed': {
+          const me = ws.find((w) => w.member_id === caller.id)
+          if (!me || me.status !== 'signed') return deny()
+          const k = await once(`witness_signed:${id}:${caller.id}`)
+          if (k) await sendTo([l.member_id], { title: 'A witness signed', body: `${caller.full_name || 'A witness'} signed as witness for your loan request.`, url })
+          await tellReady()
+          return res.json({ ok: true })
+        }
+        case 'loan_witness_declined': {
+          const me = ws.find((w) => w.member_id === caller.id)
+          if (!me || me.status !== 'declined') return deny()
+          return go(`witness_declined:${id}:${caller.id}`, [l.member_id], { title: 'A witness declined', body: `${caller.full_name || 'A witness'} can't be your witness. Choose someone else in the app.`, url })
+        }
         case 'loan_cancelled':
           if (!need('cancelled')) return deny()
           return go(`${event}:${id}`, treasurers, { title: 'Loan request cancelled', body: `${who} cancelled the request for ${amt}.`, url })
